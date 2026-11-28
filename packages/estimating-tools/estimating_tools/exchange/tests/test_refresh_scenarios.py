@@ -319,7 +319,7 @@ def test_an_estimate_field_both_sides_set_alike_drops_out_of_the_op(tmp_path):
     doc = H.fixture_doc()
     doc["estimate"].update({"markup_percentage": "12.00", "markup_amount": "300.00",
                             "v": "eeeeeeeeeeeeeeee"})
-    report = _refresh(path, doc)
+    report = _refresh(path, H.priced(doc))
     assert report.clean
     assert _ops(path) == []
 
@@ -329,7 +329,7 @@ def test_an_estimate_field_only_the_book_set_stays_in_the_op(tmp_path):
     _edit(path, _markup(12))
     doc = H.fixture_doc()
     doc["estimate"].update({"markup_amount": "300.00", "v": "eeeeeeeeeeeeeeee"})
-    report = _refresh(path, doc)
+    report = _refresh(path, H.priced(doc))
     assert report.clean
     assert _ops(path) == [("estimate.update", 1, {"markup_percentage": "12"})]
 
@@ -499,7 +499,7 @@ def test_an_as_of_export_figure_a_formula_reads_is_refreshed(tmp_path):
     path = _book(tmp_path)
     fresh = H.fixture_doc()
     fresh["estimate"]["totals"]["indirect_cost"] = "500.00"
-    report = _refresh(path, fresh)
+    report = _refresh(path, H.priced(fresh))
     assert report.clean
     ws = H.open_book(path)[H.BF_TAB]
     assert ws[f"{BF.VALUE}{BF.ROWS['indirect_cost']}"].value == 500
@@ -642,7 +642,7 @@ def test_a_typed_indirect_cost_replaced_by_the_refresh_is_noted(tmp_path):
     _edit(path, lambda wb: wb[H.BF_TAB].__setitem__(f"{BF.VALUE}{BF.ROWS['indirect_cost']}", 999))
     fresh = H.fixture_doc()
     fresh["estimate"]["totals"]["indirect_cost"] = "500.00"
-    report = _refresh(path, fresh)
+    report = _refresh(path, H.priced(fresh))
     assert report.clean
     assert any("indirect_cost typed here (999) is replaced by BidSheet.ai's 500" in n
                for n in report.notes)

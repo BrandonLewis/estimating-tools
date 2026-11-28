@@ -1,13 +1,13 @@
 {
   "mcpServers": {
     "bidmanager": {
-      "httpUrl": "https://www.bidsheet.ai/mcp/",
+      "httpUrl": "https://www.bidsheet.ai/mcp",
       "oauth": {
         "authProviderType": "dynamic_discovery"
       }
     },
     "conformed": {
-      "httpUrl": "https://conformed.ai/mcp/",
+      "httpUrl": "https://conformed.ai/mcp",
       "oauth": {
         "authProviderType": "dynamic_discovery"
       }

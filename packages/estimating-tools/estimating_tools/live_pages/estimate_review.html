@@ -1,0 +1,489 @@
+<title>Estimate Review Desk</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&display=swap">
+<style>
+/* Layout: a bid-tab ledger. Header strip with the estimate picker and totals, then one wide item table; a sticky change bar holds Save. */
+:root {
+  --bg: #f3f4f2;
+  --panel: #ffffff;
+  --ink: #1c211f;
+  --muted: #5d6662;
+  --rule: #d5d9d6;
+  --accent: #1f5c8a;
+  --accent-ink: #ffffff;
+  --dirty: #fff3cf;
+  --dirty-rule: #c79a1c;
+  --ok: #2c7a4b;
+  --warn: #a4660b;
+  --bad: #b23a3a;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-head: "IBM Plex Sans Condensed", "IBM Plex Sans", system-ui, sans-serif;
+  --font-num: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141816; --panel: #1c211f; --ink: #e6e9e7; --muted: #9aa39f; --rule: #333a37;
+    --accent: #6fa8d6; --accent-ink: #0d1a24; --dirty: #3a3216; --dirty-rule: #d9b04a;
+    --ok: #6cc28f; --warn: #e0a54a; --bad: #e57a7a; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141816; --panel: #1c211f; --ink: #e6e9e7; --muted: #9aa39f; --rule: #333a37;
+  --accent: #6fa8d6; --accent-ink: #0d1a24; --dirty: #3a3216; --dirty-rule: #d9b04a;
+  --ok: #6cc28f; --warn: #e0a54a; --bad: #e57a7a; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 14px; }
+.wrap { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 96px; max-width: 1280px; margin: 0 auto; display: grid; gap: 16px; }
+h1 { font-family: var(--font-head); font-size: 22px; margin: 0; letter-spacing: .01em; text-wrap: balance; }
+.sub { color: var(--muted); margin: 2px 0 0; }
+header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between; }
+.pick { display: grid; gap: 4px; min-width: 0; }
+label, .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+select, input[type="search"] { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 4px; padding: 7px 9px; max-width: 100%; }
+select { min-width: min(420px, 100%); }
+.totals { display: flex; flex-wrap: wrap; gap: 8px 28px; }
+.tot { display: grid; gap: 2px; }
+.tot b { font-family: var(--font-num); font-weight: 500; font-size: 17px; font-variant-numeric: tabular-nums; }
+.bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
+.fresh { color: var(--muted); font-size: 12px; }
+.notice { border: 1px solid var(--rule); border-left: 4px solid var(--warn); background: var(--panel); padding: 10px 12px; border-radius: 4px; }
+.notice.bad { border-left-color: var(--bad); }
+.notice.ok { border-left-color: var(--ok); }
+.notice p { margin: 0; }
+.notice p + p { margin-top: 4px; color: var(--muted); }
+.tablebox { overflow-x: auto; background: var(--panel); border: 1px solid var(--rule); border-radius: 4px; }
+table { border-collapse: collapse; width: 100%; min-width: 900px; }
+th, td { padding: 6px 10px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: middle; }
+th { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--panel); }
+td.num, th.num { text-align: right; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+td.desc { max-width: 380px; }
+td.code { font-family: var(--font-num); font-size: 12px; color: var(--muted); white-space: nowrap; }
+tr.dirty td { background: var(--dirty); }
+tr.dirty td:first-child { box-shadow: inset 3px 0 0 var(--dirty-rule); }
+td input { font: inherit; font-family: var(--font-num); text-align: right; width: 110px; padding: 4px 6px; border: 1px solid var(--rule); border-radius: 3px; background: transparent; color: var(--ink); }
+td input:focus-visible, select:focus-visible, button:focus-visible, input[type="search"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+td input.invalid { border-color: var(--bad); }
+.chip { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--rule); color: var(--muted); white-space: nowrap; }
+.chip.priced { border-color: var(--ok); color: var(--ok); }
+.empty { padding: 40px 16px; text-align: center; color: var(--muted); }
+.empty strong { display: block; color: var(--ink); font-size: 15px; margin-bottom: 4px; }
+button { font: inherit; font-weight: 600; border-radius: 4px; padding: 8px 14px; cursor: pointer; border: 1px solid var(--rule); background: var(--panel); color: var(--ink); }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+.changes { position: fixed; left: 0; right: 0; bottom: 0; background: var(--panel); border-top: 1px solid var(--rule); padding-block: 10px calc(10px + env(safe-area-inset-bottom, 0px)); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.changes .acts { display: flex; gap: 8px; }
+.changes .plan { display: flex; flex-wrap: wrap; gap: 4px 18px; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.changes .plan span { white-space: nowrap; }
+.changes .plan .up { color: var(--warn); }
+.changes .plan .down { color: var(--ok); }
+tr.conflict td { background: var(--dirty); }
+tr.conflict td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+@media (prefers-reduced-motion: no-preference) { tr.dirty td { transition: background .2s; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1 id="title">Estimate Review Desk</h1>
+      <p class="sub" id="subtitle">Live from BidSheet.ai. Edits save straight to the estimate as you.</p>
+    </div>
+    <div class="pick">
+      <label for="estimate">Estimate</label>
+      <select id="estimate" disabled><option>Connecting to BidSheet.ai…</option></select>
+    </div>
+  </header>
+
+  <div id="notice" hidden></div>
+
+  <section class="bar" id="summary" hidden>
+    <div class="totals">
+      <div class="tot"><span class="lbl">Direct cost</span><b id="t-direct">–</b></div>
+      <div class="tot"><span class="lbl">Total cost</span><b id="t-cost">–</b></div>
+      <div class="tot"><span class="lbl">Bid total</span><b id="t-bid">–</b></div>
+      <div class="tot"><span class="lbl">Items priced</span><b id="t-priced">–</b></div>
+    </div>
+    <div class="pick">
+      <label for="filter">Filter items</label>
+      <input type="search" id="filter" placeholder="Item no., code or description">
+    </div>
+  </section>
+  <p class="fresh" id="fresh" hidden></p>
+
+  <div class="tablebox">
+    <table>
+      <thead><tr>
+        <th>Item</th><th>Code</th><th>Description</th><th>Unit</th>
+        <th class="num">Qty (schedule)</th><th class="num">Qty override</th>
+        <th class="num">Est. unit price</th><th class="num">Calc. unit price</th>
+        <th class="num">Total</th><th>Source</th>
+      </tr></thead>
+      <tbody id="rows"><tr><td colspan="10" class="empty"><strong>Your bid items will appear here</strong>Pick an estimate above. Unit prices and quantity overrides are editable; Save writes them back to BidSheet.ai.</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="changes" id="changes" hidden>
+  <div>
+    <span id="changes-text"></span>
+    <div class="plan" id="plan" hidden></div>
+  </div>
+  <div class="acts">
+    <button type="button" id="discard">Discard</button>
+    <button type="button" id="back" hidden>Keep editing</button>
+    <button type="button" class="primary" id="review">Review changes</button>
+    <button type="button" class="primary" id="save" hidden>Save to BidSheet.ai</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  // Connector display name, filled in by `est-live-page render --server`.
+  const SERVER = "__BIDMANAGER_SERVER__";
+  const $ = (id) => document.getElementById(id);
+  const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+  const qtyFmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 });
+  const DEC = /^-?\d+(\.\d+)?$/;
+
+  let mcp = null;
+  let estimates = [];
+  let estimateId = null;
+  let workbook = null;           // last good get_estimate_workbook payload
+  let unwatchWb = null;
+  const edits = new Map();       // item id -> {estimated_unit_price?, quantity_override?}
+  const conflicted = new Set();  // item ids BidSheet.ai said changed under us
+  // The change set under review. Its ops and request_id are sent unchanged by
+  // the commit and by any retry: same id + same ops is replayed, never re-run.
+  // phase: "editing" | "previewing" | "reviewed" | "saving" | "unknown"
+  let phase = "editing";
+  let plan = null;               // {ops, requestId, contractVersion, preview}
+
+  const fmtMoney = (s) => (s == null || s === "" ? "–" : money.format(Number(s)));
+  const fmtQty = (s) => (s == null || s === "" ? "–" : qtyFmt.format(Number(s)));
+  const newRequestId = () => (crypto.randomUUID ? crypto.randomUUID()
+    : "r-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12));
+
+  function notice(kind, line1, line2) {
+    const n = $("notice");
+    n.replaceChildren();
+    if (!kind) { n.hidden = true; return; }
+    n.className = "notice" + (kind === "warn" ? "" : " " + kind);
+    const p1 = document.createElement("p"); p1.textContent = line1; n.append(p1);
+    if (line2) { const p2 = document.createElement("p"); p2.textContent = line2; n.append(p2); }
+    n.hidden = false;
+  }
+
+  function explain(err) {
+    const code = err && err.code;
+    switch (code) {
+      case "needs_reauth": return ["Your BidSheet.ai connection has expired.", "Reconnect BidSheet.ai in claude.ai Settings → Connectors, then reload."];
+      case "server_not_connected": return ["BidSheet.ai isn't connected for your account.", "Add the BidSheet.ai connector in claude.ai Settings → Connectors."];
+      case "selection_required": return ["You have more than one BidSheet.ai connector.", "Choose one in the prompt claude.ai shows, then reload."];
+      case "not_in_manifest": return ["BidSheet.ai access is turned off for this page.", "Allow it from the page's Permissions menu."];
+      case "approval_required": return ["This action needs your approval.", "Use the button again and approve the prompt claude.ai shows."];
+      case "blocked_by_policy": return ["Your organization's policy blocks this BidSheet.ai tool.", "Ask a claude.ai admin to allow it."];
+      case "server_unavailable": return ["BidSheet.ai didn't answer in time.", "The last loaded figures are still shown."];
+      case "tool_error": return ["BidSheet.ai refused the request.", String(err.message || "")];
+      default: return ["Something went wrong reaching BidSheet.ai.", String((err && err.message) || "")];
+    }
+  }
+
+  // The apply answers {"error": ...} in its payload, or rejects tool_error
+  // with the same document in its result. Either way, read the document.
+  function applyDoc(resOrErr) {
+    if (resOrErr && resOrErr.code === "tool_error") {
+      const r = resOrErr.result || {};
+      return r.structuredContent || null;
+    }
+    return resOrErr ? resOrErr.payload : null;
+  }
+
+  function resetPlan() {
+    plan = null;
+    if (phase !== "saving") phase = "editing";
+  }
+
+  function renderEstimates() {
+    const sel = $("estimate");
+    sel.replaceChildren();
+    if (!estimates.length) {
+      const o = document.createElement("option"); o.textContent = "No estimates you can open"; sel.append(o);
+      sel.disabled = true; return;
+    }
+    const ph = document.createElement("option"); ph.value = ""; ph.textContent = "Choose an estimate…"; sel.append(ph);
+    for (const e of estimates) {
+      const o = document.createElement("option");
+      o.value = String(e.id);
+      o.textContent = `${e.project_id} · ${e.name} (#${e.id}, ${e.items_priced_count}/${e.items_count} priced)`;
+      sel.append(o);
+    }
+    sel.disabled = false;
+    if (estimateId != null) sel.value = String(estimateId);
+  }
+
+  function cell(tr, text, cls) {
+    const td = document.createElement("td");
+    if (cls) td.className = cls;
+    td.textContent = text;
+    tr.append(td);
+    return td;
+  }
+
+  function editInput(item, field, current, label) {
+    const inp = document.createElement("input");
+    inp.id = `f-${item.id}-${field}`;
+    inp.inputMode = "decimal";
+    inp.setAttribute("aria-label", `${label}, item ${item.item_number}`);
+    inp.disabled = phase === "saving" || phase === "unknown";
+    const pending = edits.get(item.id);
+    inp.value = pending && field in pending ? (pending[field] ?? "") : (current ?? "");
+    inp.addEventListener("input", () => {
+      const raw = inp.value.trim();
+      // An estimated unit price can't be cleared; a quantity override can (null).
+      const valid = raw === "" ? field === "quantity_override" : DEC.test(raw);
+      inp.classList.toggle("invalid", !valid);
+      const original = current ?? "";
+      const next = edits.get(item.id) || {};
+      if (raw === String(original)) delete next[field];
+      else if (valid) next[field] = raw === "" ? null : raw;
+      if (Object.keys(next).length) edits.set(item.id, next); else edits.delete(item.id);
+      inp.closest("tr").classList.toggle("dirty", edits.has(item.id));
+      resetPlan();
+      renderChanges();
+    });
+    return inp;
+  }
+
+  function renderRows() {
+    const body = $("rows");
+    body.replaceChildren();
+    if (!workbook) return;
+    const q = $("filter").value.trim().toLowerCase();
+    const items = workbook.items.filter((it) => !q ||
+      [it.item_number, it.item_code, it.description].some((v) => String(v ?? "").toLowerCase().includes(q)));
+    if (!items.length) {
+      const tr = document.createElement("tr"); const td = cell(tr, "", "empty"); td.colSpan = 10;
+      const s = document.createElement("strong");
+      s.textContent = workbook.items.length ? "No items match the filter" : "This estimate has no items yet";
+      td.append(s); body.append(tr); return;
+    }
+    for (const it of items) {
+      const tr = document.createElement("tr");
+      if (edits.has(it.id)) tr.classList.add("dirty");
+      if (conflicted.has(it.id)) { tr.classList.add("conflict"); tr.title = "Changed in BidSheet.ai since you edited it"; }
+      cell(tr, it.item_number ?? "");
+      cell(tr, it.item_code ?? "", "code");
+      cell(tr, it.description ?? "", "desc");
+      cell(tr, it.unit ?? "");
+      cell(tr, fmtQty(it.schedule_quantity), "num");
+      cell(tr, "", "num").append(editInput(it, "quantity_override", it.quantity_override, "Quantity override"));
+      cell(tr, "", "num").append(editInput(it, "estimated_unit_price", it.estimated_unit_price, "Estimated unit price"));
+      cell(tr, fmtMoney(it.calculated_unit_price), "num");
+      cell(tr, fmtMoney(it.total), "num");
+      const src = cell(tr, "");
+      const chip = document.createElement("span");
+      chip.className = "chip" + (Number(it.unit_price) > 0 ? " priced" : "");
+      chip.textContent = it.pricing_source || "unpriced";
+      src.append(chip);
+      body.append(tr);
+    }
+  }
+
+  function renderSummary() {
+    if (!workbook) { $("summary").hidden = true; return; }
+    const t = workbook.estimate.totals || {};
+    $("t-direct").textContent = fmtMoney(t.direct_cost);
+    $("t-cost").textContent = fmtMoney(t.total_estimated_cost);
+    $("t-bid").textContent = fmtMoney(t.bid_total);
+    const priced = workbook.items.filter((i) => Number(i.unit_price) > 0).length;
+    $("t-priced").textContent = `${priced} / ${workbook.items.length}`;
+    $("title").textContent = workbook.estimate.name || "Estimate Review Desk";
+    const p = workbook.estimate.project || {};
+    $("subtitle").textContent = [p.display_project_id, p.title].filter(Boolean).join(" · ");
+    $("summary").hidden = false;
+  }
+
+  function delta(label, before, after) {
+    const s = document.createElement("span");
+    const b = Number(before), a = Number(after);
+    s.className = a > b ? "up" : a < b ? "down" : "";
+    s.textContent = `${label} ${fmtMoney(before)} → ${fmtMoney(after)}`;
+    return s;
+  }
+
+  function renderChanges() {
+    const n = edits.size;
+    const show = n > 0 || phase === "unknown";
+    $("changes").hidden = !show;
+    const anyInvalid = !!document.querySelector("td input.invalid");
+    const reviewed = phase === "reviewed" && plan && plan.preview;
+    const label = n === 1 ? "1 item changed" : `${n} items changed`;
+    $("changes-text").textContent =
+      phase === "previewing" ? "Checking the change with BidSheet.ai…" :
+      phase === "saving" ? "Saving to BidSheet.ai…" :
+      phase === "unknown" ? "The save may not have gone through. Retrying sends the same change, and BidSheet.ai won't apply it twice." :
+      reviewed ? `${label}. Nothing is saved yet:` : label;
+    const planEl = $("plan");
+    planEl.replaceChildren();
+    if (reviewed) {
+      const t = plan.preview.totals || {};
+      const b = t.before || {}, a = t.after || {};
+      planEl.append(delta("Bid total", b.bid_total, a.bid_total), delta("Cost", b.total_estimated_cost, a.total_estimated_cost));
+    }
+    planEl.hidden = !reviewed;
+    $("review").hidden = reviewed || phase === "unknown";
+    $("review").disabled = phase !== "editing" || anyInvalid || n === 0;
+    $("save").hidden = !(reviewed || phase === "unknown");
+    $("save").textContent = phase === "unknown" ? "Try the save again" : "Save to BidSheet.ai";
+    $("save").disabled = phase === "saving";
+    $("back").hidden = !reviewed;
+    $("discard").disabled = phase === "saving" || phase === "previewing" || phase === "unknown";
+  }
+
+  function setFresh(result) {
+    const at = result && result.cache ? new Date(result.cache.storedAt) : new Date();
+    $("fresh").textContent = `Updated ${at.toLocaleTimeString()}` + (result && result.cache && result.cache.revalidating ? " · refreshing…" : "");
+    $("fresh").hidden = false;
+  }
+
+  function watchEstimate(id) {
+    if (unwatchWb) { unwatchWb(); unwatchWb = null; }
+    workbook = null; edits.clear(); conflicted.clear(); phase = "editing"; plan = null;
+    renderChanges(); renderSummary();
+    $("rows").replaceChildren();
+    const tr = document.createElement("tr"); const td = cell(tr, "Loading the estimate from BidSheet.ai…", "empty"); td.colSpan = 10; $("rows").append(tr);
+    if (id == null) return;
+    unwatchWb = mcp.watchTool(SERVER, "get_estimate_workbook", { estimate_id: id }, (ev) => {
+      if (ev.type === "data") {
+        const p = ev.result.payload;
+        if (p && p.error) { notice("bad", "BidSheet.ai couldn't open this estimate.", String(p.error)); return; }
+        workbook = p; setFresh(ev.result);
+        renderSummary(); renderRows();
+      } else {
+        const [a, b] = explain(ev.error);
+        const retract = ["needs_reauth", "server_not_connected", "blocked_by_policy", "approval_required", "not_in_manifest"].includes(ev.error.code);
+        if (retract) { workbook = null; renderSummary(); $("rows").replaceChildren(); }
+        notice(retract ? "bad" : "warn", a, b);
+      }
+    }, { refetchInterval: 120000 });
+  }
+
+  function buildOps() {
+    const byId = new Map(workbook.items.map((i) => [i.id, i]));
+    return [...edits.entries()].map(([id, fields]) => ({ op: "item.update", ref: id, v: byId.get(id).v, fields: { ...fields } }));
+  }
+
+  function apply(dryRun) {
+    return mcp.callTool(SERVER, "apply_estimate_workbook_changes", {
+      estimate_id: estimateId, ops: plan.ops, dry_run: dryRun,
+      request_id: plan.requestId, contract_version: plan.contractVersion,
+    });
+  }
+
+  // A refused set: conflicts name rows that moved since they were read.
+  function refused(doc) {
+    const conflicts = Array.isArray(doc.conflicts) ? doc.conflicts : [];
+    if (conflicts.length) {
+      for (const c of conflicts) if (c && c.ref != null) conflicted.add(Number(c.ref));
+      notice("warn", `${conflicts.length} of your edited items changed in BidSheet.ai since you loaded them. Nothing was saved.`,
+        "The page has reloaded them and kept your edits. Check the marked rows, then review again.");
+      mcp.invalidate(SERVER, "get_estimate_workbook").catch(() => {});
+    } else {
+      const at = doc.op_index != null && plan ? plan.ops[doc.op_index] : null;
+      notice("bad", "BidSheet.ai refused the change. Nothing was saved.",
+        (at ? `Item ${at.ref}: ` : "") + String(doc.error));
+    }
+    resetPlan();
+  }
+
+  async function review() {
+    if (!edits.size || phase !== "editing" || !workbook) return;
+    conflicted.clear();
+    plan = { ops: buildOps(), requestId: newRequestId(), contractVersion: workbook.contract_version || null, preview: null };
+    phase = "previewing"; renderChanges();
+    try {
+      const doc = applyDoc(await apply(true));
+      if (!doc || doc.error) { refused(doc || { error: "No answer from BidSheet.ai." }); return; }
+      plan.preview = doc; phase = "reviewed";
+      const warns = Array.isArray(doc.warnings) ? doc.warnings : [];
+      notice(warns.length ? "warn" : null, "BidSheet.ai noted something about this change.", warns.join(" "));
+    } catch (err) {
+      const doc = applyDoc(err);
+      if (doc && doc.error) { refused(doc); return; }
+      const [a, b] = explain(err); notice("bad", a, b); resetPlan();
+    } finally {
+      renderChanges(); renderRows();
+    }
+  }
+
+  async function save() {
+    if (!plan || !(phase === "reviewed" || phase === "unknown")) return;
+    phase = "saving"; renderChanges(); renderRows();
+    try {
+      const doc = applyDoc(await apply(false));
+      if (!doc || doc.error) { phase = "editing"; refused(doc || { error: "No answer from BidSheet.ai." }); return; }
+      const n = plan.ops.length;
+      edits.clear(); conflicted.clear(); plan = null; phase = "editing";
+      notice("ok", `Saved ${n} item${n === 1 ? "" : "s"} to BidSheet.ai.`, doc.replayed ? "BidSheet.ai had already applied this change; it was not applied twice." : "");
+      await mcp.invalidate(SERVER, "get_estimate_workbook").catch(() => {});
+      await mcp.invalidate(SERVER, "list_estimates").catch(() => {});
+    } catch (err) {
+      const doc = applyDoc(err);
+      if (doc && doc.error) { phase = "editing"; refused(doc); return; }
+      if (["server_unavailable", "upstream_error", "cancelled"].includes(err && err.code)) {
+        // Unknown outcome: keep the same ops and request_id for the retry.
+        phase = "unknown";
+        notice("bad", "The save may or may not have gone through.",
+          "Use “Try the save again”. It resends the same change under the same request id, so BidSheet.ai applies it at most once.");
+      } else {
+        phase = "reviewed";
+        const [a, b] = explain(err); notice("bad", a, b);
+      }
+    } finally {
+      renderChanges(); renderRows();
+    }
+  }
+
+  function pickFromHash() {
+    const m = /^#estimate-(\d+)$/.exec(location.hash);
+    return m ? Number(m[1]) : null;
+  }
+
+  $("estimate").addEventListener("change", (e) => {
+    if (phase === "saving" || phase === "unknown") { e.target.value = String(estimateId ?? ""); return; }
+    const v = e.target.value;
+    estimateId = v ? Number(v) : null;
+    try { history.replaceState(null, "", v ? `#estimate-${v}` : "#"); } catch (_) { location.hash = v ? `estimate-${v}` : ""; }
+    notice(null);
+    watchEstimate(estimateId);
+  });
+  $("filter").addEventListener("input", renderRows);
+  $("review").addEventListener("click", review);
+  $("save").addEventListener("click", save);
+  $("back").addEventListener("click", () => { resetPlan(); notice(null); renderChanges(); });
+  $("discard").addEventListener("click", () => { edits.clear(); conflicted.clear(); resetPlan(); notice(null); renderChanges(); renderRows(); });
+
+  (async () => {
+    mcp = await (window.claude && window.claude.use ? window.claude.use("mcp") : Promise.resolve(null));
+    if (!mcp) {
+      $("estimate").replaceChildren(Object.assign(document.createElement("option"), { textContent: "BidSheet.ai unavailable here" }));
+      notice("bad", "This page can't reach BidSheet.ai in this view.",
+        "Open it on claude.ai or in the Claude desktop app, signed in to your organization, with the BidSheet.ai connector added.");
+      return;
+    }
+    estimateId = pickFromHash();
+    mcp.watchTool(SERVER, "list_estimates", null, (ev) => {
+      if (ev.type === "data") {
+        const p = ev.result.payload;
+        estimates = Array.isArray(p) ? p : (p && Array.isArray(p.result) ? p.result : []);
+        renderEstimates();
+      } else {
+        const [a, b] = explain(ev.error);
+        notice("bad", a, b);
+        $("estimate").replaceChildren(Object.assign(document.createElement("option"), { textContent: "Couldn't load estimates" }));
+      }
+    });
+    if (estimateId != null) watchEstimate(estimateId);
+  })();
+})();
+</script>

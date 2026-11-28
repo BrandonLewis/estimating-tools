@@ -231,3 +231,41 @@ def test_build_refusals_are_pack_neutral(tmp_path, doc):
         p.build(doc, tmp_path / "x.xlsx", options={"host": "http://x"})
     assert exc.value.kind == "host"
     assert not (tmp_path / "x.xlsx").exists()
+
+
+@pytest.mark.parametrize("edit, says", [
+    ({"markup_mode": "lines", "markup_lines": [{"id": 1}]}, "marks up by lines"),
+    ({"bond_percentage": "2.00"}, "2.00% bond"),
+    ({"bid_factor": "1.2000000000", "live_bid_factor": "1.2000000000"}, "contract before 1.4"),
+])
+def test_an_estimate_whose_markup_the_bid_form_cannot_price_is_refused(tmp_path, edit, says):
+    """The Bid Form rebuilds the bid factor from the markup percentage and
+    amount, so markup lines or a bond would price every item low (#500)."""
+    from estimating_tools.exchange.types import BuildRefused
+    doc = H.fixture_doc()
+    doc["estimate"].update(edit)
+    with pytest.raises(BuildRefused, match="#500") as exc:
+        hb_pack.pack().build(doc, tmp_path / "m.xlsx", options={})
+    assert exc.value.kind == "payload" and says in str(exc.value)
+    assert not (tmp_path / "m.xlsx").exists()
+
+
+def test_a_1_4_read_in_percentage_mode_without_bond_builds(tmp_path):
+    doc = H.fixture_doc()
+    doc["estimate"].update(markup_mode="percentage", markup_lines=[], bond_percentage="0.00")
+    hb_pack.pack().build(doc, tmp_path / "ok.xlsx", options={})
+    assert (tmp_path / "ok.xlsx").exists()
+
+
+def test_a_refresh_into_markup_lines_writes_nothing(tmp_path):
+    """An estimate given markup lines after its book was built: the refresh
+    reports it as a change the book cannot take, and the baseline stays."""
+    path = H.build_book(H.fixture_doc(), tmp_path / "r.xlsx")
+    before = path.read_bytes()
+    fresh = H.fixture_doc()
+    fresh["estimate"].update(markup_mode="lines", markup_lines=[{"id": 1}],
+                             markup_percentage="0.00")
+    report = hb_pack.pack().refresh(path, fresh)
+    assert not report.clean and not report.baseline_replaced
+    assert any("#500" in line for line in report.structural)
+    assert path.read_bytes() == before

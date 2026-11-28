@@ -93,7 +93,7 @@ defs:
               required: [label]
               properties:
                 label:      { type: string }
-                unit:       { type: string, enum: [CY, CUYD, CF, CUFT, SF, SQFT, SY, SQYD, LF, LNFT, LB, LBS, TON, EA] }
+                unit:       { type: string, enum: [CY, CUYD, CF, CUFT, SF, SQFT, SY, SQYD, LF, LNFT, LB, LBS, TON, EA, LS] }
                 count:      { type: number }
                 length:     { type: number }
                 width:      { type: number }

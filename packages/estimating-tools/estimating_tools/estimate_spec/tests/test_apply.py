@@ -828,7 +828,9 @@ def test_unit_spellings_are_the_same_unit(alt_pack, item_uom, row_unit):
     _wall(spec)["uom"] = item_uom
     result = _apply(spec, _qty_only(10.0, unit=row_unit), alt_pack, "bridge",
                     force=True)
-    assert result.refused == [] and _wall(result.spec)["qty"] == 10.0
+    # a lump sum is one whatever the takeoff measured (#375)
+    assert result.refused == []
+    assert _wall(result.spec)["qty"] == (1.0 if item_uom == "LS" else 10.0)
 
 
 def test_cwt_is_not_a_ton(alt_pack):

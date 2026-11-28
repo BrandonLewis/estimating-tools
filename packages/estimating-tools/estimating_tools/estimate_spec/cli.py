@@ -418,6 +418,9 @@ def cmd_apply_takeoff(args) -> int:
           f"rows, {len(result.unmatched_items)} unmatched items"
           + (f", {len(result.refused)} refused" if result.refused else "")
           + ("" if changed else " (spec unchanged on disk)"))
+    for b in result.bid_quantity_items:
+        print(f"  item {b['item_no']}: no model takeoff — its bid schedule quantity "
+              f"{b['qty']:g} {b['unit'] or ''} is the takeoff".rstrip())
     if result.skipped and not args.force:
         for s in result.skipped:
             print(f"  skipped: {s['item_no']} — {s['reason']}")

@@ -522,6 +522,15 @@ def load_pack(root, *, chosen: bool = True) -> FormatPack:
                     f"seed.takeoff_mapping.section_types.{stype}.{key} "
                     f"{entry[key]!r} not in line_fields")
 
+    if not isinstance(takeoff_mapping.get("pay_units", False), bool):
+        raise FormatPackError(
+            f"{root}: pack '{meta.get('name')}' seed.takeoff_mapping.pay_units must be true or false")
+    no_model = takeoff_mapping.get("no_model_takeoff")
+    if no_model is not None and (no_model != "count" or "count" not in allowed):
+        raise FormatPackError(
+            f"{root}: pack '{meta.get('name')}' seed.takeoff_mapping.no_model_takeoff "
+            f"{no_model!r}: only 'count' is supported, and the pack must allow count takeoffs")
+
     schema = compose_schema(_skeleton(), vocab, recipe_names)
     lineage_base = base or (_base_pack(derived_from) if derived_from else None)
 

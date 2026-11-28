@@ -17,7 +17,7 @@ requires-python = ">=3.11"
 # a newer bimforge ships. Keep the [all] floor below equal.
 # jsonschema is base: every exchange read validates the book's declaration,
 # and every HeavyBook build loads it (pure Python).
-dependencies = ["pyyaml", "bimforge>=0.1.114", "jsonschema"]
+dependencies = ["pyyaml", "bimforge>=0.1.126", "jsonschema"]
 
 [project.optional-dependencies]
 excel = ["openpyxl"]
@@ -39,7 +39,7 @@ plugin-core = ["openpyxl", "jsonschema", "pdfplumber", "python-docx", "mcp>=2,<3
 # is tied to 1.0b30's call shape, and a later pycel may change it.
 test = ["pycel>=1.0b30,<1.1"]
 dev = ["estimating_tools[all,test]", "build"]
-all = ["openpyxl", "pdfplumber", "docxtpl", "python-docx", "markdown-it-py", "pytest", "jsonschema", "mcp>=2,<3", "bimforge[all]>=0.1.114", "ruamel.yaml>=0.18,<0.20"]
+all = ["openpyxl", "pdfplumber", "docxtpl", "python-docx", "markdown-it-py", "pytest", "jsonschema", "mcp>=2,<3", "bimforge[all]>=0.1.126", "ruamel.yaml>=0.18,<0.20"]
 
 [project.urls]
 Homepage = "https://github.com/BrandonLewis/estimating-tools"
@@ -70,6 +70,7 @@ costcode-import = "estimating_tools.costcodes.cli:main"
 m2m-token = "estimating_tools.auth.cli:main"
 est-feedback = "estimating_tools.feedback.cli:main"
 est-artifact-app = "estimating_tools.artifact_app.server:main"
+est-live-page = "estimating_tools.live_pages.cli:main"
 est-addin = "estimating_tools.addin.cli:main"
 
 # bimforge resolves an org's CAD style pack through registered providers and
@@ -104,5 +105,6 @@ exclude = [
 "estimating_tools.quotes.intake" = ["prompts/*.md", "schemas/*.json"]
 "estimating_tools.importers" = ["schema/*.json"]
 "estimating_tools.artifact_app" = ["*.html"]
+"estimating_tools.live_pages" = ["*.html"]
 "estimating_tools.exchange" = ["schema/*.json"]
 "estimating_tools.addin" = ["*.tmpl", "assets/*.svg", "assets/*.png"]

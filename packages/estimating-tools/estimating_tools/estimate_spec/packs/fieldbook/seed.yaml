@@ -43,6 +43,13 @@ scaffold:
 takeoff_mapping:
   kind: measured
   line_fields: [footing_cy, footing_cf, wall_cy, wall_cf, deck_cy, deck_cf, other_cy, other_cf]
+  # #375: each line also carries its pay unit (the item's uom), count, width,
+  # model weight and the model quantity in the pay unit, so the measured
+  # block's Unit dropdown totals SF / LF / LB / TON / EA / LS items in their own unit
+  pay_units: true
+  # #375: an item no takeoff measured keeps its bid schedule quantity as a
+  # count takeoff, stated as such, instead of a zeroed placeholder line
+  no_model_takeoff: count
   section_types:
     footing:   { cy: footing_cy, cf: footing_cf }
     walls:     { cy: wall_cy,    cf: wall_cf }

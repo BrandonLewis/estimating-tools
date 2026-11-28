@@ -248,6 +248,110 @@ def discover_wheels(plugin_root: str) -> dict:
     return found
 
 
+#: Text lock beside this script that names each wheel's public URL and sha256.
+#: Hosts that import a plugin as text only (Perplexity drops every binary, so
+#: `dist/*.whl` never arrives) ship this instead; `ensure` fetches from it only
+#: when no bundled wheel is found, and refuses a download whose hash differs.
+WHEEL_LOCK = "wheels.lock.json"
+FETCH_TIMEOUT = 120
+#: A cached wheel (or a download's leftover temp file) the current lock does
+#: not name is deleted once it is this old: old enough that no session still
+#: installing from it, under an older plugin version, can be cut off mid-pip.
+WHEEL_CACHE_MAX_AGE = 24 * 3600
+
+
+def wheel_cache() -> Path:
+    return runtime_home() / "wheels"
+
+
+def _sha256(path: Path) -> str:
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _download(url: str, dest: Path) -> None:
+    """Download to a per-process temp file, then move it onto `dest`.
+
+    Both plugins' SessionStart hooks can fetch the same wheel at once; a shared
+    temp name would let one truncate or move the other's half-written file.
+    """
+    import urllib.request
+    tmp = dest.with_name("%s.%d.part" % (dest.name, os.getpid()))
+    try:
+        with urllib.request.urlopen(url, timeout=FETCH_TIMEOUT) as resp, open(tmp, "wb") as fh:
+            shutil.copyfileobj(resp, fh)
+        os.replace(tmp, dest)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _prune_wheel_cache(cache: Path, keep: set) -> None:
+    """Delete cache files the lock does not name, once `WHEEL_CACHE_MAX_AGE` old."""
+    import time
+    cutoff = time.time() - WHEEL_CACHE_MAX_AGE
+    try:
+        children = list(cache.iterdir())
+    except OSError:
+        return
+    for child in children:
+        try:
+            if child.name not in keep and child.is_file() and child.stat().st_mtime < cutoff:
+                child.unlink()
+        except OSError:
+            continue
+
+
+def fetch_locked_wheels(plugin_root: str) -> dict:
+    """`discover_wheels`-shaped result from `scripts/wheels.lock.json`, or {}.
+
+    Each wheel is downloaded once into `wheel_cache()` and verified against the
+    lock's sha256; a mismatch (or a failed download) skips that wheel rather
+    than installing something unpinned.
+    """
+    lock = Path(plugin_root) / "scripts" / WHEEL_LOCK
+    if not lock.is_file():
+        return {}
+    try:
+        data = json.loads(lock.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    # Valid JSON is not necessarily the lock's shape (see read_state): a lock we
+    # cannot use means no wheels, never an exception out of a SessionStart hook.
+    entries = data.get("wheels") if isinstance(data, dict) else None
+    if not isinstance(entries, list):
+        return {}
+    found: dict = {}
+    keep: set = set()
+    cache = wheel_cache()
+    for e in entries:
+        if not isinstance(e, dict):
+            continue
+        name, url, sha = e.get("filename"), e.get("url"), e.get("sha256")
+        if not (isinstance(name, str) and isinstance(url, str) and isinstance(sha, str)):
+            continue
+        keep.add(os.path.basename(name))
+        info = wheel_info(name)
+        if info is None or info[0] not in BASE_EXTRAS or not url.startswith("https://") or not sha:
+            continue
+        dest = cache / os.path.basename(name)
+        try:
+            if not (dest.is_file() and _sha256(dest) == sha):
+                cache.mkdir(parents=True, exist_ok=True)
+                _download(url, dest)
+            if _sha256(dest) != sha:
+                dest.unlink(missing_ok=True)
+                continue
+        except Exception:                    # offline, 404, ...: skip this wheel
+            continue
+        found[info[0]] = {"version": info[1], "path": str(dest.resolve())}
+    _prune_wheel_cache(cache, keep)
+    return found
+
+
 def platform_version(wheels: dict) -> str:
     """The version the runtime is named for: the highest across both wheels.
 
@@ -630,7 +734,7 @@ def ensure(plugin_root: str, label: str) -> str:
     Returns ONE line of agent-visible context. Never raises: every caller is a
     SessionStart hook that must exit 0.
     """
-    wheels = discover_wheels(plugin_root)
+    wheels = discover_wheels(plugin_root) or fetch_locked_wheels(plugin_root)
     if not wheels:
         return (f"{label}: no bundled wheels found near {plugin_root} — "
                 "reinstall the estimating-platform plugins (/plugin), then "

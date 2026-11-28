@@ -116,3 +116,8 @@ styles:
   # -- conditional formats (font colour + fill only) ------------------------------
   status_ok:   { font_color: ok,  fill: ok_bg,  bold: true }
   status_bad:  { font_color: bad, fill: bad_bg, bold: true }
+  # a cost line's inputs (A:J) take its Type's lane tint, as the cost columns
+  # and the recap do; crew (labor) rows keep the cream input fill
+  line_equip:  { fill: lane_equip, font_color: input }
+  line_matl:   { fill: lane_matl,  font_color: input }
+  line_sub:    { fill: lane_sub,   font_color: input }

@@ -9,6 +9,7 @@
   },
   "excluded": {
     "apply-heavybook-workbook": "renamed stub; apply-estimate-workbook replaces it",
+    "review-estimate-live": "Claude Code only: publishes a claude.ai Artifact, which Perplexity cannot host",
     "review-quotes": "superseded by compare-quotes / apply-quotes",
     "triage-feedback": "maintainer-only"
   },
