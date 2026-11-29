@@ -240,6 +240,11 @@ class Estimate:
     sections: tuple
     schedule: dict
     v: str
+    # Contract 1.4 (BidSheet.ai #1798); a read written before it has none of
+    # the three, which is percentage mode with no bond as far as it says.
+    markup_mode: str = "percentage"
+    markup_lines: tuple = ()
+    bond_percentage: Decimal = Decimal(0)
 
 
 @dataclass(frozen=True)
@@ -518,7 +523,58 @@ def _estimate(doc):
         direct_cost=_dec(totals.get("direct_cost"), f"{where}.totals.direct_cost") or Decimal(0),
         bid_totals=bid_totals, sections=sections,
         schedule=_schedule(doc.get("schedule"), f"{where}.schedule"),
-        v=v)
+        v=v,
+        markup_mode=str(doc.get("markup_mode") or "percentage"),
+        markup_lines=tuple(_list(doc.get("markup_lines") or [], f"{where}.markup_lines")),
+        bond_percentage=_dec(doc.get("bond_percentage"), f"{where}.bond_percentage") or Decimal(0))
+
+
+#: Places BidSheet.ai writes ``bid_factor`` to.
+_FACTOR_PLACES = Decimal("1e-10")
+
+
+def percentage_factor(est) -> Decimal:
+    """The bid factor ``markup_percentage`` and ``markup_amount`` give over the
+    stored totals, as the contract's percentage mode states it, with no bond."""
+    from decimal import ROUND_HALF_UP
+    cost = est.total_estimated_cost
+    base = cost + est.indirect_cost
+    markup = (base * est.markup_percentage / 100 + est.markup_amount).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if cost <= 0:
+        return Decimal(1)
+    return ((base + markup) / cost).quantize(_FACTOR_PLACES, rounding=ROUND_HALF_UP)
+
+
+def markup_unpriceable(est) -> str | None:
+    """Why a surface that rebuilds bid prices from ``markup_percentage`` and
+    ``markup_amount`` would misprice this estimate, or None (#500).
+
+    A 1.4 read says so: ``markup_mode`` other than ``percentage`` (markup lines,
+    BidSheet.ai #1794) or a ``bond_percentage`` above 0. A read written before
+    1.4 does not, so when its stored totals are current (``bid_factor`` equals
+    ``live_bid_factor``) a ``bid_factor`` the percentage and amount do not give
+    is taken as the same thing. Stale totals are left to the book's checks, as
+    before."""
+    if est.markup_mode != "percentage":
+        return (f"the estimate marks up by {est.markup_mode} (markup_mode "
+                f"{est.markup_mode!r}, {len(est.markup_lines)} markup line(s))")
+    if est.bond_percentage:
+        return f"the estimate carries a {est.bond_percentage}% bond (bond_percentage)"
+    if est.bid_factor == est.live_bid_factor:
+        expected = percentage_factor(est)
+        if abs(est.bid_factor - expected) > _FACTOR_PLACES:
+            return (f"BidSheet.ai prices it at a bid factor of {est.bid_factor}, but its "
+                    f"markup percentage and amount give {expected}: it most likely marks up "
+                    "by lines or carries a bond, which this read (contract "
+                    "before 1.4) does not say")
+    return None
+
+
+#: How a surface that cannot price an estimate's markup says so.
+MARKUP_UNPRICEABLE = ("{why}. This workbook prices markup from the estimate's markup "
+                      "percentage and amount only, so it would show every bid price too low "
+                      "(estimating-plugin #500). Price this estimate in BidSheet.ai.")
 
 
 def _item(row, n):

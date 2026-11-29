@@ -834,6 +834,28 @@ def test_inserting_a_copied_row_does_not_change_check_5s_whole_column_reconcilia
 GOLDEN = Path(__file__).resolve().parent / "fixtures" / "golden" / "fieldbook.snapshot.json"
 
 
+def test_a_cost_line_takes_its_types_lane_tint_and_a_crew_row_stays_cream(wb):
+    """A cost line's inputs (A:J) are tinted by its Type, with the cost
+    columns' and the recap's lane colours; QUOTE/PLUG on I take priority; a
+    crew (labor) row keeps the cream input fill (no type rule covers it)."""
+    ws = wb[ITEM2]
+    block = task_block(ws, "02-100")
+    crew_row, line_row = block["CREW"][0], block["LINE"][0]
+    rules = [(str(cf.sqref), rule.formula[0], rule.priority,
+              rule.dxf.fill.bgColor.rgb if rule.dxf and rule.dxf.fill else None)
+             for cf in ws.conditional_formatting for rule in cf.rules]
+    tints = {f: (rng, pri, fill) for rng, f, pri, fill in rules if rng == f"A{line_row}:J{line_row}"}
+    assert {f: fill for f, (_, _, fill) in tints.items()} == {
+        f'$H{line_row}="Equipment"': "FFF5F6FA",
+        f'OR($H{line_row}="Material",$H{line_row}="Other")': "FFF7F9F0",
+        f'$H{line_row}="Subcontract"': "FFFBF5F0"}
+    status = [pri for rng, f, pri, _ in rules if rng == f"I{line_row}"]
+    assert status and max(status) < min(pri for _, pri, _ in tints.values())
+    assert not [r for r in rules if str(crew_row) in r[0] and r[3] in
+                ("FFF5F6FA", "FFF7F9F0", "FFFBF5F0")]
+    assert ws[f"A{crew_row}"].fill.fgColor.rgb.endswith("FFF8DC")
+
+
 def test_the_example_workbook_matches_its_golden_snapshot():
     """Regenerate only for a deliberate, reviewed change:
     UPDATE_GOLDEN=1 pytest <this file> -k golden"""

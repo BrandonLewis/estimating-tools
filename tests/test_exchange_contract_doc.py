@@ -81,7 +81,7 @@ def _version(text: str) -> tuple:
 
 def test_the_server_tables_hold_the_catalogue_the_document_describes():
     t = _tables()
-    assert len(t["ops"]) == 23
+    assert len(t["ops"]) == 26
     assert t["max_ops"] == 5000
     assert re.fullmatch(r"[0-9a-f]{40}", t["bidmanager_commit"])
 
@@ -121,11 +121,12 @@ def test_the_transport_table_names_the_client_s_endpoints_and_the_mcp_tools():
     assert "`GET /api/estimates/{id}/workbook/`" in rows["Read"][1]
     assert "`POST /api/estimates/{id}/workbook/apply/`" in rows["Apply"][1]
     assert "`get_estimate_workbook(estimate_id, item_ids=None)`" in rows["Read"][2]
-    assert ("`apply_estimate_workbook_changes(estimate_id, ops, dry_run=True, request_id=None)`"
-            in rows["Apply"][2])
+    assert ("`apply_estimate_workbook_changes(estimate_id, ops, dry_run=True, request_id=None, "
+            "contract_version=None)`" in rows["Apply"][2])
     assert "`Authorization: Token <token>`" in section(1)
     assert f"at most {client.FETCH_PAGE} ids" in section(1)
     assert "`Idempotency-Key`" in section(1)
+    assert '"contract_version": "1.0"' in section(1)
 
 
 #: Part 2's names for kinds whose fingerprint function is named otherwise.
@@ -365,6 +366,9 @@ def test_part_5_states_the_rows_each_op_came_from_as_the_goldens_hold_them():
     nulls = set()
     for path in sorted(SCENARIOS.glob("*.changes.json")):
         golden = json.loads(path.read_text(encoding="utf-8"))
+        if any(n.startswith("hand-written") for n in golden["notes"]):
+            assert golden["rows"] == [], path.name      # part 7: no book row produced it
+            continue
         assert sorted({r["op_index"] for r in golden["rows"]}) == list(range(len(golden["ops"])))
         nulls |= {golden["ops"][r["op_index"]]["op"] for r in golden["rows"] if r["row"] is None}
     assert nulls == {"activity.delete", "resource.delete", "step.delete", "crew.update_members"}
@@ -373,6 +377,7 @@ def test_part_5_states_the_rows_each_op_came_from_as_the_goldens_hold_them():
 def test_part_6_ties_the_version_to_the_stamp_and_names_the_drift_checks():
     text = " ".join(section(6).split())
     assert "`contract_version`" in text and "BidSheet.ai #1680" in text and "`1.0`" in text
+    assert "`est-exchange apply` sends the version of the book's baseline read" in text
     for check in ("a maintainers' script that is not part of the public distribution",
                   "`tests/test_exchange_contract_doc.py`", "BidSheet.ai's read-back test",
                   "BidSheet.ai's contract test"):

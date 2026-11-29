@@ -10,7 +10,7 @@ MANIFEST = textwrap.dedent("""\
     servers:
       - id: bidmanager
         url_env: BIDMANAGER_MCP_URL
-        url_default: "https://bidsheet.ai/mcp/"
+        url_default: "https://bidsheet.ai/mcp"
         transport: http
         auth:
           oauth: true

@@ -3,12 +3,12 @@
   "mcp": {
     "bidmanager": {
       "type": "remote",
-      "url": "https://www.bidsheet.ai/mcp/",
+      "url": "https://www.bidsheet.ai/mcp",
       "enabled": true
     },
     "conformed": {
       "type": "remote",
-      "url": "https://conformed.ai/mcp/",
+      "url": "https://conformed.ai/mcp",
       "enabled": true
     }
   }

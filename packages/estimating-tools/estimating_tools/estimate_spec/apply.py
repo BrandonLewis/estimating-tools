@@ -126,7 +126,9 @@ class ApplyResult:
     `warnings` the kept-unowned / replaced / possible-double-count lines;
     `refused` the rows not applied ({item_no, schedule, reason}: a generic
     takeoff name, a unit that would not add up, lines that predate
-    ownership; the item is left as it was) — issue #376."""
+    ownership; the item is left as it was) — issue #376. `bid_quantity_items`
+    lists the unmatched items whose placeholder line became a count takeoff
+    of their bid schedule quantity ({item_no, description, qty, unit}; #375)."""
     spec: dict
     matched: list = field(default_factory=list)
     unchanged: list = field(default_factory=list)
@@ -136,6 +138,7 @@ class ApplyResult:
     merged: list = field(default_factory=list)
     warnings: list = field(default_factory=list)
     refused: list = field(default_factory=list)
+    bid_quantity_items: list = field(default_factory=list)
 
 
 def _item_schedule(item: dict):
@@ -171,9 +174,51 @@ def _match_item(row, items: list):
     return None
 
 
-def element_to_line(el: dict, pack=None) -> tuple[dict, str | None]:
+#: Metres per foot, kilograms per pound (the IFC's SI -> the pay unit).
+_M_PER_FT = 0.3048
+_KG_PER_LB = 0.45359237
+#: The measured block's Unit dropdown (vocabulary.yaml, units.yaml).
+_DROPDOWN_UNITS = ("CY", "CUYD", "CF", "CUFT", "SF", "SQFT", "SY", "SQYD", "LF", "LNFT",
+                   "LB", "LBS", "TON", "EA", "LS")
+#: (element measure, canonical pay unit) -> SI value to the pay unit.
+_SI_TO_PAY = {
+    ("GrossVolume", "CY"): lambda v: v / _M_PER_FT ** 3 / 27,
+    ("NetVolume", "CY"): lambda v: v / _M_PER_FT ** 3 / 27,
+    ("GrossVolume", "CF"): lambda v: v / _M_PER_FT ** 3,
+    ("NetVolume", "CF"): lambda v: v / _M_PER_FT ** 3,
+    ("GrossArea", "SF"): lambda v: v / _M_PER_FT ** 2,
+    ("NetArea", "SF"): lambda v: v / _M_PER_FT ** 2,
+    ("GrossArea", "SY"): lambda v: v / _M_PER_FT ** 2 / 9,
+    ("NetArea", "SY"): lambda v: v / _M_PER_FT ** 2 / 9,
+    ("Length", "LF"): lambda v: v / _M_PER_FT,
+    ("GrossWeight", "LB"): lambda v: v / _KG_PER_LB,
+    ("NetWeight", "LB"): lambda v: v / _KG_PER_LB,
+    ("GrossWeight", "TON"): lambda v: v / _KG_PER_LB / 2000,
+    ("NetWeight", "TON"): lambda v: v / _KG_PER_LB / 2000,
+    ("Count", "EA"): lambda v: v,
+}
+#: What the measured block's Qty formula reads for a non-volume pay unit.
+_UNIT_NEEDS = {"SF": ("length", "width"), "SY": ("length", "width"), "LF": ("length",),
+               "LB": ("weight",), "TON": ("weight",), "EA": (), "LS": ()}
+#: The label of the line a lump-sum item's takeoff becomes (#375).
+LUMP_SUM_LABEL = "Lump sum"
+#: The count takeoff an item no takeoff measured keeps (#375).
+NO_MODEL_LABEL = "Bid schedule quantity (no model takeoff)"
+
+
+def _pay_units(pack) -> bool:
+    return bool(pack.seed["takeoff_mapping"].get("pay_units"))
+
+
+def element_to_line(el: dict, pack=None, uom=None) -> tuple[dict, str | None]:
     """One takeoff element -> one geometry line (+ a note when the element
     cannot carry CY). Dimensions are FEET; CY = L*W*H/27 (x count).
+
+    A pack whose ``takeoff_mapping.pay_units`` is set (fieldbook, #375) also
+    writes the line's pay unit (`uom`, the item's), count, width, the model
+    weight (a GrossWeight element) and ``model_qty``, the element's IFC
+    measure in that unit; then the note is about what the unit's Qty formula
+    reads, not about CY, for an item not paid by volume.
 
     Column routing comes from the pack's ``seed.takeoff_mapping``:
     ``section_types`` maps a CanonicalTakeoff ``section_type`` to the
@@ -198,6 +243,34 @@ def element_to_line(el: dict, pack=None) -> tuple[dict, str | None]:
             "length": round(length, 4) if length is not None else 0,
             "height": round(height, 4) if height is not None else 0,
             **{f: 0 for f in tm["line_fields"]}}
+    pay = _unit(uom) if tm.get("pay_units") else ""
+    if tm.get("pay_units"):
+        spelled = str(uom or "").strip().upper()
+        if spelled in _DROPDOWN_UNITS:
+            line["unit"] = spelled
+        line["count"] = count
+        if width is not None:
+            line["width"] = round(width, 4)
+        measure, value_si = el.get("measure"), el.get("value_si")
+        if measure in ("GrossWeight", "NetWeight") and value_si is not None:
+            line["weight_lb"] = round(float(value_si) / _KG_PER_LB, 1)
+        convert = _SI_TO_PAY.get((measure, pay))
+        if convert and value_si is not None:
+            line["model_qty"] = round(convert(float(value_si)), 4)
+
+    if pay in _UNIT_NEEDS:
+        have = {"length": length is not None, "width": width is not None,
+                "weight": "weight_lb" in line}
+        missing = [d for d in _UNIT_NEEDS[pay] if not have[d]]
+        complete = None not in (length, width, height)
+        if complete and entry is not None:
+            cf = length * width * height * count
+            line[entry["cy"]] = round(cf / 27.0, 4)
+            line[entry["cf"]] = round(cf, 2)
+        if missing:
+            return line, (f"{name}: missing {'/'.join(missing)} — zero {pay} line "
+                          "(measure by hand)")
+        return line, None
 
     complete = None not in (length, width, height)
     if not complete:
@@ -216,12 +289,12 @@ def element_to_line(el: dict, pack=None) -> tuple[dict, str | None]:
     return line, None
 
 
-def build_geometry(elements: list, pack=None) -> tuple[dict, list]:
+def build_geometry(elements: list, pack=None, uom=None) -> tuple[dict, list]:
     """row.elements -> a geometry takeoff block + notes for zero-CY lines."""
     tm = (pack or bundled_pack()).seed["takeoff_mapping"]
     lines, notes = [], []
     for el in elements:
-        line, note = element_to_line(el, pack)
+        line, note = element_to_line(el, pack, uom)
         lines.append(line)
         if note:
             notes.append(f"apply-takeoff: {note}")
@@ -496,12 +569,26 @@ def apply_takeoff(spec: dict, takeoff, *, pack=None, force: bool = False,
             "measured_qty": row.quantity,
             "unit": row.unit,
         }
-        new_takeoff, geo_notes = (build_geometry(row.elements, pack)
+        new_takeoff, geo_notes = (build_geometry(row.elements, pack, item.get("uom"))
                                   if row.elements else (None, []))
         is_host = item.get("recipe") == rate_host_recipe
         own_lines = new_takeoff["lines"] if (new_takeoff and not is_host) else []
+        row_qty = float(row.quantity)
+        lump_sum = _unit(item.get("uom")) == "LS"
+        if lump_sum:
+            # a lump sum is one, however many elements the model holds (#375:
+            # two temporary signal systems are 1 LS, not 2); the elements
+            # stay visible on one line, or in a note on a lump-sum recipe
+            row_qty = 1.0 if row_qty > 0 or row.elements else 0.0
+            names = _row_element_names(row)
+            if names:
+                listed = f"{LUMP_SUM_LABEL} ({len(names)} modelled: {', '.join(names)})"[:120]
+                if own_lines and _pay_units(pack):
+                    own_lines = [{"label": listed, "unit": "LS", "count": 1}]
+                elif is_host:
+                    geo_notes = [f"apply-takeoff: {listed}"]
         mine = {"source": identity, "name": identity,
-                "qty": round(float(row.quantity), 4),
+                "qty": round(row_qty, 4),
                 "lines": len(own_lines), "lines_hash": content_hash(own_lines)}
         if row_unit:
             mine["unit"] = row_unit
@@ -522,6 +609,12 @@ def apply_takeoff(spec: dict, takeoff, *, pack=None, force: bool = False,
                                    "reason": f"{exc} — not applied"})
             continue
         total = sum(float(c.get("qty") or 0) for c in record)
+        if lump_sum and total > 1:
+            warnings.append(
+                f"item {item.get('item_no')}: a lump sum measured by "
+                f"{len(record)} takeoffs ({', '.join(_contributor_name(c) for c in record)}) "
+                "— its quantity is 1")
+            total = 1.0
         new_qty = round(total, 2)
         entry["new_qty"] = new_qty
         entry["measured_qty"] = round(total, 4)
@@ -601,7 +694,44 @@ def apply_takeoff(spec: dict, takeoff, *, pack=None, force: bool = False,
             continue
         result.unmatched_items.append({"item_no": item.get("item_no"),
                                        "description": item.get("description", "")})
+        if pack.seed["takeoff_mapping"].get("no_model_takeoff") == "count":
+            stated = _state_bid_quantity(item, takeoff_kind)
+            if stated is not None:
+                result.bid_quantity_items.append(stated)
     return result
+
+
+def _state_bid_quantity(item: dict, takeoff_kind: str) -> dict | None:
+    """An item no takeoff measured, still on the scaffold's zeroed placeholder
+    line, takes its bid schedule quantity as a count takeoff stated as such
+    (#375), so its block totals to the bid quantity and its check passes
+    rather than failing on a line nobody measured. Hand-edited items and
+    items with real lines are left alone. Mutates `item`; returns the report
+    entry, or None."""
+    existing = item.get("takeoff")
+    if not (isinstance(existing, dict) and existing.get("kind") == takeoff_kind
+            and existing.get("lines")
+            and all(isinstance(ln, dict) and ln.get("label") == PLACEHOLDER_GEOMETRY_LABEL
+                    for ln in existing["lines"])):
+        return None
+    meta = item.get("scaffold_meta")
+    if not isinstance(meta, dict) or is_hand_edited(item):
+        return None
+    official = meta.get("official_qty")
+    qty = official if official is not None else item.get("qty")
+    try:
+        qty = float(qty)
+    except (TypeError, ValueError):
+        return None
+    if qty <= 0:
+        return None
+    item["takeoff"] = {"kind": "count", "units": [
+        {"label": NO_MODEL_LABEL, "count": qty, "ref": "bid schedule"}]}
+    hashes = dict(meta.get("field_hashes") or {})
+    hashes["takeoff"] = content_hash(item["takeoff"])
+    meta["field_hashes"] = hashes
+    return {"item_no": item.get("item_no"), "description": item.get("description", ""),
+            "qty": qty, "unit": item.get("uom")}
 
 
 # ---------- report render ----------
@@ -676,4 +806,12 @@ def render_apply_report(result: ApplyResult) -> str:
               md_table(["item_no", "description"],
                        [[_fmt(i["item_no"]), _fmt(i["description"])]
                         for i in result.unmatched_items]), ""]
+    if result.bid_quantity_items:
+        lines += ["## Bid schedule quantity kept as the takeoff (no model takeoff)", "",
+                  "These items' zeroed placeholder line became one count line, "
+                  f"\"{NO_MODEL_LABEL}\", so their takeoff totals to the bid quantity. "
+                  "A takeoff applied later replaces it.", "",
+                  md_table(["item_no", "description", "qty", "unit"],
+                           [[_fmt(i["item_no"]), _fmt(i["description"]), _fmt(i["qty"]),
+                             _fmt(i["unit"])] for i in result.bid_quantity_items]), ""]
     return "\n".join(lines)

@@ -7,5 +7,5 @@
   "enabledPlugins": {
     "estimating-core@estimating-platform": true
   },
-  "allowedMcpServers": ["https://www.bidsheet.ai/mcp/"]
+  "allowedMcpServers": ["https://www.bidsheet.ai/mcp"]
 }

@@ -1,5 +1,5 @@
 {
- "bidmanager_commit": "dfa841ea19b7f2a0640ee19bc851588141cb010a",
+ "bidmanager_commit": "9fa5610e38d7bda70d4be317ab5fb790b02d106f",
  "fingerprints": {
   "activity": "activity_v",
   "crew": "crew_v",
@@ -54,6 +54,11 @@
    "kind": "estimate",
    "needs_v": true
   },
+  "crew.fork": {
+   "creates": false,
+   "kind": "crew",
+   "needs_v": true
+  },
   "crew.update_members": {
    "creates": false,
    "kind": "crew",
@@ -99,6 +104,11 @@
    "kind": "resource",
    "needs_v": true
   },
+  "resource.move": {
+   "creates": false,
+   "kind": "resource",
+   "needs_v": true
+  },
   "resource.update": {
    "creates": false,
    "kind": "resource",
@@ -124,6 +134,11 @@
    "kind": "step",
    "needs_v": true
   },
+  "step.move": {
+   "creates": false,
+   "kind": "step",
+   "needs_v": true
+  },
   "step.update": {
    "creates": false,
    "kind": "step",
@@ -135,11 +150,23 @@
    "estimate_item_id",
    "parent_id"
   ],
+  "crew.fork": [
+   "activity_id",
+   "token"
+  ],
   "resource.create": [
-   "activity_id"
+   "activity_id",
+   "position"
+  ],
+  "resource.update": [
+   "position"
   ],
   "step.add": [
-   "activity_id"
+   "activity_id",
+   "position"
+  ],
+  "step.update": [
+   "position"
   ]
  },
  "request_id": {
@@ -153,13 +180,23 @@
    "estimate_item_id",
    "name"
   ],
+  "crew.fork": [
+   "activity_id",
+   "name"
+  ],
   "element.create": [
    "name"
   ],
   "resource.create": [
    "activity_id"
   ],
+  "resource.move": [
+   "activity_id"
+  ],
   "step.add": [
+   "activity_id"
+  ],
+  "step.move": [
    "activity_id"
   ]
  },
@@ -232,6 +269,10 @@
    "structure_quantity",
    "waste_factor"
   ],
+  "crew.fork": [
+   "members",
+   "name"
+  ],
   "element.create": [
    "element_type",
    "ifc_global_id",
@@ -276,11 +317,16 @@
    "pieces",
    "quantity",
    "sort_order",
+   "supplier",
    "time_unit",
    "time_value",
    "trade",
    "unit",
    "unit_cost"
+  ],
+  "resource.move": [
+   "activity_id",
+   "position"
   ],
   "resource.update": [
    "activity_code_id",
@@ -296,6 +342,7 @@
    "pieces",
    "quantity",
    "sort_order",
+   "supplier",
    "time_unit",
    "time_value",
    "trade",
@@ -307,6 +354,10 @@
    "duration",
    "duration_unit",
    "name"
+  ],
+  "step.move": [
+   "activity_id",
+   "position"
   ],
   "step.update": [
    "activity_code_id",

@@ -1,6 +1,6 @@
 ---
 name: build-structure
-description: Build a parametric structure model — spec YAML in, gate-validated DXF + IFC + takeoff-map (+ QTO/STEP) out, via `est-bim build` (bimforge.author). Use whenever a briefed structure needs modelled quantities instead of hand math: if a shipped family fits (pipe supports, standard-plan walls, box culvert, bridge, barriers, headwall/wingwall) run it; if none fits, this skill hands off to `author-structure-model` for the bespoke path — an unmatched structure stays in BIM, it does not fall back to hand math. Triggers include "build the IFC model", "build the structure model", "model project X's structures", "make the bridge/wall/culvert model", "parametric takeoff", "reconcile IFC quantities", "est-bim build", "run the family".
+description: Build a parametric structure model — spec YAML in, gate-validated DXF + IFC + takeoff-map (+ QTO/STEP) out, via `est-bim build` (bimforge.author). Use whenever a briefed structure needs modelled quantities instead of hand math. If a shipped family fits (pipe supports, standard-plan walls, box culvert, bridge, barriers, headwall/wingwall, road corridor) run it; if none fits, this skill hands off to `author-structure-model` for the bespoke path — an unmatched structure stays in BIM, it does not fall back to hand math. Triggers include "build the IFC model", "build the structure model", "model project X's structures", "make the bridge/wall/culvert model", "parametric takeoff", "reconcile IFC quantities", "est-bim build", "run the family".
 ---
 
 # Build Structure (`est-bim build`)
@@ -27,7 +27,7 @@ install omits. Install it into whichever interpreter runs `est-bim`:
 1. **Pick the family — run this FIRST, before concluding a structure is unmodelled.**
    `python -c "from bimforge.author.families.registry import available; print(sorted(available()))"`
 
-   The 14 shipped families, by what they model:
+   The 15 shipped families, by what they model:
 
    | | |
    |---|---|
@@ -35,6 +35,7 @@ install omits. Install it into whichever interpreter runs `est-bim`:
    | barriers & rail | `concrete-barrier-842`, `concrete-barrier-732sw`, `tubular-handrail` |
    | culverts & headwalls | `box-culvert`, `culvert-headwall`, `culvert-wingwall`, `pipe-headwall`, `headwall-926` |
    | walls | `standard-plan` |
+   | roads & earthwork | `road-corridor` (pavement courses, cut and fill to daylight, mass haul from an alignment, profile, typical section and ground) |
    | other | `pipe-supports`, `spillway`, `demo-box` (try-it fixture) |
 
    That command is the authority, and `tests/test_skill_family_list.py` fails if

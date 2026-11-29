@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build pruned, import-ready Perplexity plugins from plugins/*.
 
-Reads perplexity/bundles.json and writes one folder + zip per bundle into
+Reads platforms/perplexity/bundles.json and writes one folder + zip per bundle into
 the output dir. Only user-facing payload ships: SKILL.md trees, agents, the
 runtime scripts + bundled wheels, and an HTTPS-only .mcp.json. Dev material
 (docs/, plans, CHANGELOG, tests) never enters because nothing outside the
@@ -12,19 +12,29 @@ breaks Perplexity's import limits (skill count, file count, total size,
 per-text-file size, MCP server count).
 
     python scripts/build_perplexity_plugins.py --out build/perplexity [--version 0.1.99]
+        [--zips DIR] [--zip-prefix perplexity-]
+
+scripts/publish_platforms.py calls this to fill the estimating-plugins
+distribution repo.
 """
 from __future__ import annotations
 
-import argparse, json, shutil, sys, zipfile
+import argparse, json, re, shutil, sys, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PLUGINS = ROOT / "plugins"
-CONFIG = ROOT / "perplexity" / "bundles.json"
+CONFIG = ROOT / "platforms" / "perplexity" / "bundles.json"
 BINARY_SUFFIXES = {".whl", ".zip", ".png", ".jpg", ".jpeg", ".gif", ".ico", ".pdf", ".xlsx"}  # .dxf is text
 SKIP_NAMES = {"__pycache__", ".DS_Store"}
 # Runtime files a bundle carries; the stdio artifact-editor launcher is dropped
 RUNTIME_SCRIPTS = {"ensure_tools.py", "plugin_runtime.py"}
+#: Perplexity's import keeps text files only, so `dist/*.whl` never reaches the
+#: session. Each bundle also ships `scripts/wheels.lock.json` pointing at the
+#: same wheels in the public distribution repo (pinned to the release tag that
+#: publish_platforms creates); plugin_runtime downloads + sha256-verifies them.
+WHEEL_URL = ("https://raw.githubusercontent.com/BrandonLewis/estimating-plugins/"
+             "v{version}/perplexity/{bundle}/dist/{filename}")
 
 
 def all_skills() -> dict[str, Path]:
@@ -63,6 +73,34 @@ def check_assignment(cfg: dict, skills: dict[str, Path]) -> list[str]:
     return errs
 
 
+MAX_DESCRIPTION = 1024  # Perplexity's skill description cap
+_FRONTMATTER = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n", re.S)
+
+
+def check_frontmatter(name: str, skill_md: Path) -> list[str]:
+    """Perplexity's upload parses SKILL.md frontmatter as strict YAML and needs
+    a name and a description of at most 1024 characters."""
+    import yaml  # PyYAML; the workflow installs it
+    m = _FRONTMATTER.match(skill_md.read_text(encoding="utf-8"))
+    if not m:
+        return [f"{name}: SKILL.md has no --- frontmatter block"]
+    try:
+        fm = yaml.safe_load(m.group(1))
+    except yaml.YAMLError as e:
+        return [f"{name}: SKILL.md frontmatter is not valid YAML ({str(e).splitlines()[0]})"]
+    if not isinstance(fm, dict):
+        return [f"{name}: SKILL.md frontmatter is not a mapping"]
+    errs = []
+    if fm.get("name") != name:
+        errs.append(f"{name}: frontmatter name is {fm.get('name')!r}, expected {name!r}")
+    desc = fm.get("description")
+    if not isinstance(desc, str) or not desc.strip():
+        errs.append(f"{name}: frontmatter has no description")
+    elif len(desc) > MAX_DESCRIPTION:
+        errs.append(f"{name}: description is {len(desc)} characters (max {MAX_DESCRIPTION})")
+    return errs
+
+
 def warn_excluded_refs(cfg: dict, skills: dict[str, Path]) -> None:
     """Shipped skills that name an excluded skill would point users at nothing."""
     excluded = set(cfg["excluded"])
@@ -88,6 +126,18 @@ def https_mcp(plugin: str) -> dict:
             if v.get("type") in ("http", "sse") and str(v.get("url", "")).startswith("https://")}
 
 
+def write_wheel_lock(dst: Path, bundle: str, version: str) -> None:
+    import hashlib
+    wheels = sorted((dst / "dist").glob("*.whl")) if (dst / "dist").is_dir() else []
+    if not wheels:
+        return
+    lock = {"wheels": [{"filename": w.name,
+                        "sha256": hashlib.sha256(w.read_bytes()).hexdigest(),
+                        "url": WHEEL_URL.format(version=version, bundle=bundle, filename=w.name)}
+                       for w in wheels]}
+    (dst / "scripts" / "wheels.lock.json").write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
+
+
 def build_bundle(name: str, spec: dict, skills: dict[str, Path], out: Path, version: str) -> Path:
     dst = out / name
     shutil.rmtree(dst, ignore_errors=True)
@@ -106,6 +156,7 @@ def build_bundle(name: str, spec: dict, skills: dict[str, Path], out: Path, vers
     if (rt / "dist").is_dir():
         copytree(rt / "dist", dst / "dist")
     (dst / "scripts").mkdir()
+    write_wheel_lock(dst, name, manifest["version"])
     for f in RUNTIME_SCRIPTS:
         if (rt / "scripts" / f).exists():
             shutil.copy2(rt / "scripts" / f, dst / "scripts" / f)
@@ -114,7 +165,12 @@ def build_bundle(name: str, spec: dict, skills: dict[str, Path], out: Path, vers
 
     servers = https_mcp(spec.get("mcp_from", spec["runtime_from"]))
     if servers:
-        (dst / ".mcp.json").write_text(json.dumps(servers, indent=2) + "\n", encoding="utf-8")
+        # Perplexity reads servers from an `mcpServers` object (the agent-plugins
+        # mcp.json schema); the flat map Claude Code also accepts imports no
+        # connectors. `http` becomes `streamable-http`, the name those plugins use.
+        mcp = {"mcpServers": {k: {**v, "type": "streamable-http" if v["type"] == "http" else v["type"]}
+                              for k, v in servers.items()}}
+        (dst / ".mcp.json").write_text(json.dumps(mcp, indent=2) + "\n", encoding="utf-8")
     return dst
 
 
@@ -132,14 +188,14 @@ def check_limits(dst: Path, limits: dict, n_skills: int) -> list[str]:
         if p.suffix.lower() not in BINARY_SUFFIXES and p.stat().st_size > limits["max_text_file_bytes"]:
             errs.append(f"text file too large: {p.relative_to(dst)} ({p.stat().st_size} bytes)")
     mcp = dst / ".mcp.json"
-    if mcp.exists() and len(json.loads(mcp.read_text())) > limits["max_mcp_servers"]:
+    if mcp.exists() and len(json.loads(mcp.read_text())["mcpServers"]) > limits["max_mcp_servers"]:
         errs.append("too many MCP servers")
     print(f"  {dst.name}: {n_skills} skills, {len(files)} files, {total/1e6:.2f} MB")
     return errs
 
 
-def zip_dir(src: Path) -> Path:
-    zp = src.with_suffix(".zip")
+def zip_dir(src: Path, zips: Path, prefix: str = "") -> Path:
+    zp = zips / f"{prefix}{src.name}.zip"
     with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
         for p in sorted(src.rglob("*")):
             if p.is_file():
@@ -152,18 +208,24 @@ def main(argv=None) -> int:
     ap.add_argument("--out", default="build/perplexity")
     ap.add_argument("--version", default="")
     ap.add_argument("--config", default=str(CONFIG))
+    ap.add_argument("--zips", default="", help="directory for the zips (default: --out)")
+    ap.add_argument("--zip-prefix", default="", help="prefix for zip names, e.g. perplexity-")
     args = ap.parse_args(argv)
     cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
     skills = all_skills()
     errs = check_assignment(cfg, skills)
+    shipped = sorted({s for spec in cfg["bundles"].values() for s in spec["skills"] if s in skills})
+    for s in shipped:
+        errs += check_frontmatter(s, skills[s] / "SKILL.md")
     if errs:
         print("\n".join("ERROR: " + e for e in errs)); return 1
     warn_excluded_refs(cfg, skills)
     out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
+    zips = Path(args.zips) if args.zips else out; zips.mkdir(parents=True, exist_ok=True)
     for name, spec in cfg["bundles"].items():
         dst = build_bundle(name, spec, skills, out, args.version)
         errs += [f"{name}: {e}" for e in check_limits(dst, cfg["limits"], len(spec["skills"]))]
-        zip_dir(dst)
+        zip_dir(dst, zips, args.zip_prefix)
     if errs:
         print("\n".join("ERROR: " + e for e in errs)); return 1
     return 0

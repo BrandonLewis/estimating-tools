@@ -6,12 +6,12 @@ Cowork connects from Anthropic's cloud and supports **remote + OAuth only**
 
 ## bidmanager
 
-- **URL:** https://www.bidsheet.ai/mcp/
+- **URL:** https://www.bidsheet.ai/mcp
 - **Auth:** OAuth 2.1 (per-user SSO)
 - **Description:** BidSheet.ai estimating data (projects, bid items, estimates, assemblies, quotes, work packages).
 
 ## conformed
 
-- **URL:** https://conformed.ai/mcp/
+- **URL:** https://conformed.ai/mcp
 - **Auth:** OAuth 2.1 (per-user SSO)
 - **Description:** conformed.ai document-conformance (plans/specs, conformance checks).

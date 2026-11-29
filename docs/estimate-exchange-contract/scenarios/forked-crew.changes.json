@@ -1,0 +1,46 @@
+{
+ "estimate_id": 1,
+ "estimate_v": "ac6cc8eec0e04323",
+ "notes": [
+  "hand-written: HeavyBook's reader has no fork; this scenario exists so BidSheet.ai's plan for crew.fork is golden (contract 1.5, BidManager #1764)"
+ ],
+ "ops": [
+  {
+   "fields": {
+    "activity_id": 1,
+    "members": [
+     {
+      "classification": "Laborer",
+      "count": "3",
+      "hourly_rate_override": "50.00",
+      "sort_order": 0
+     },
+     {
+      "classification": "OPER",
+      "count": "1",
+      "labor_rate_id": 1,
+      "sort_order": 1
+     }
+    ],
+    "name": "Excavation crew — Excavate",
+    "token": "new:c1"
+   },
+   "op": "crew.fork",
+   "ref": 1,
+   "v": "5e68b40e2a6f0914"
+  },
+  {
+   "fields": {
+    "crew_id": "new:c1"
+   },
+   "op": "activity.set_crew",
+   "ref": 6,
+   "v": "d99670e1b39c54a4"
+  }
+ ],
+ "rows": [],
+ "summary": [
+  "Excavation crew forked for the Excavate activity as 'Excavation crew — Excavate' with one more laborer",
+  "Finish put on the fork"
+ ]
+}

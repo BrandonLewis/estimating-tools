@@ -848,3 +848,103 @@ def test_abandoned_after_stays_generous_because_age_is_a_coarse_signal():
     assert pr.ABANDONED_AFTER > pr.CLAIM_WAIT, (
         "a waiting session must give up and build alongside BEFORE it would "
         "judge the peer abandoned and delete it")
+
+
+# ---- text-only hosts: wheels fetched from scripts/wheels.lock.json -----------
+
+def _locked_plugin(tmp_path, payload: bytes, sha: str | None = None):
+    import hashlib, json
+    root = tmp_path / "pplx" / "estimating-core"
+    (root / "scripts").mkdir(parents=True)
+    lock = {"wheels": [{"filename": "bimforge-9.9.9-py3-none-any.whl",
+                        "sha256": sha or hashlib.sha256(payload).hexdigest(),
+                        "url": "https://example.invalid/bimforge-9.9.9-py3-none-any.whl"}]}
+    (root / "scripts" / pr.WHEEL_LOCK).write_text(json.dumps(lock))
+    return root
+
+
+def test_locked_wheels_download_once_and_verify(home, tmp_path, monkeypatch):
+    calls = []
+    def fake(url, dest):
+        calls.append(url); dest.write_bytes(b"wheel")
+    monkeypatch.setattr(pr, "_download", fake)
+    root = _locked_plugin(tmp_path, b"wheel")
+    found = pr.fetch_locked_wheels(str(root))
+    assert found["bimforge"]["version"] == "9.9.9"
+    assert Path(found["bimforge"]["path"]).parent == pr.wheel_cache().resolve()
+    pr.fetch_locked_wheels(str(root))
+    assert len(calls) == 1, "a cached wheel with the right hash is not re-downloaded"
+
+
+def test_locked_wheel_with_wrong_hash_is_refused(home, tmp_path, monkeypatch):
+    monkeypatch.setattr(pr, "_download", lambda url, dest: dest.write_bytes(b"tampered"))
+    root = _locked_plugin(tmp_path, b"wheel", sha="0" * 64)
+    assert pr.fetch_locked_wheels(str(root)) == {}
+    assert not any(pr.wheel_cache().glob("*.whl"))
+
+
+def test_locked_wheels_offline_is_empty_not_an_error(home, tmp_path, monkeypatch):
+    def boom(url, dest):
+        raise OSError("offline")
+    monkeypatch.setattr(pr, "_download", boom)
+    assert pr.fetch_locked_wheels(str(_locked_plugin(tmp_path, b"w"))) == {}
+
+
+def test_no_lock_means_no_fetch(home, tmp_path):
+    assert pr.fetch_locked_wheels(str(tmp_path)) == {}
+
+
+@pytest.mark.parametrize("lock", [
+    "[]", '"x"', "null", '{"wheels": "abc"}', '{"wheels": {"a": 1}}', '{"wheels": [1, "x", null]}',
+    '{"wheels": [{"filename": null, "url": null, "sha256": null}]}',
+    '{"wheels": [{"filename": 1, "url": ["https://x"], "sha256": {}}]}',
+])
+def test_a_lock_of_the_wrong_shape_means_no_wheels_not_a_crash(home, tmp_path, lock):
+    root = tmp_path / "pplx" / "estimating-core"
+    (root / "scripts").mkdir(parents=True)
+    (root / "scripts" / pr.WHEEL_LOCK).write_text(lock)
+    assert pr.fetch_locked_wheels(str(root)) == {}
+
+
+def test_a_download_writes_a_per_process_temp_file_and_cleans_it_up(tmp_path, monkeypatch):
+    import io, urllib.request
+    seen = []
+    class Resp(io.BytesIO):
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+    def fail_midway(url, timeout):
+        class Broken(Resp):
+            def read(self, *a):
+                seen.extend(p.name for p in tmp_path.iterdir())
+                raise OSError("connection reset")
+        return Broken(b"")
+    monkeypatch.setattr(urllib.request, "urlopen", fail_midway)
+    dest = tmp_path / "bimforge-9.9.9-py3-none-any.whl"
+    with pytest.raises(OSError):
+        pr._download("https://example.invalid/w", dest)
+    assert seen == [f"{dest.name}.{os.getpid()}.part"]
+    assert list(tmp_path.iterdir()) == [], "a failed download leaves no temp file behind"
+    monkeypatch.setattr(urllib.request, "urlopen", lambda url, timeout: Resp(b"wheel"))
+    pr._download("https://example.invalid/w", dest)
+    assert [p.name for p in tmp_path.iterdir()] == [dest.name] and dest.read_bytes() == b"wheel"
+
+
+def test_the_wheel_cache_drops_old_files_the_lock_does_not_name(home, tmp_path, monkeypatch):
+    import time
+    monkeypatch.setattr(pr, "_download", lambda url, dest: dest.write_bytes(b"wheel"))
+    cache = pr.wheel_cache()
+    cache.mkdir(parents=True)
+    old = time.time() - pr.WHEEL_CACHE_MAX_AGE - 60
+    stale = cache / "bimforge-9.9.8-py3-none-any.whl"
+    leftover = cache / "bimforge-9.9.8-py3-none-any.whl.123.part"
+    recent = cache / "estimating_tools-9.9.8-py3-none-any.whl"
+    for f in (stale, leftover, recent):
+        f.write_bytes(b"x")
+    for f in (stale, leftover):
+        os.utime(f, (old, old))
+    current = cache / "bimforge-9.9.9-py3-none-any.whl"
+    current.write_bytes(b"wheel")
+    os.utime(current, (old, old))
+    pr.fetch_locked_wheels(str(_locked_plugin(tmp_path, b"wheel")))
+    assert sorted(p.name for p in cache.iterdir()) == sorted([current.name, recent.name]), (
+        "an old wheel the lock no longer names goes; the current one and a recent one stay")

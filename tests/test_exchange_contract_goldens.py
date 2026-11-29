@@ -157,6 +157,13 @@ def moved_and_copied_activities(wb):
     cw[f"{CW.COUNT}{H.cw_row(cw, 'MEMBER', 1)}"] = 3
 
 
+def copied_activity_with_library_crew(wb):
+    """Activity 6 runs library crew 2, so its copy's set_crew copies that crew in."""
+    cr = wb[H.CR_TAB]
+    first, last = H.cr_row(cr, "ACTIVITY", 6), H.cr_row(cr, "END", parent=6)
+    H.insert_copies(cr, first, last, last + 1)
+
+
 def formula_overwritten(wb):
     cr = wb[H.CR_TAB]
     cr[f"{CR.LAB}{H.cr_row(cr, 'ACTIVITY', 2)}"] = 1000
@@ -187,6 +194,9 @@ CHANGED = {
     "deleted-activity": (deleted_activity, {"activity.delete"}),
     "deleted-member": (deleted_member, {"crew.update_members"}),
     "edited-library-crew": (edited_library_crew, {"crew.update_members"}),
+    "copied-activity-with-library-crew": (copied_activity_with_library_crew,
+                                          {"activity.create", "activity.update",
+                                           "activity.set_crew"}),
     "moved-and-copied-activities": (moved_and_copied_activities, {
         "estimate.update", "activity.move", "activity.create", "activity.update", "step.add",
         "resource.create", "resource.update", "crew.update_members", "activity.set_crew",
@@ -302,8 +312,15 @@ def test_a_cut_line_is_a_delete_and_a_create():
                                                      ("resource.delete", 3)]
 
 
+#: Scenarios for an op HeavyBook's reader does not send: the change set is
+#: written by hand (part 7), so no read-back test produces it; BidSheet.ai's
+#: contract test dry-runs it as any other.
+HAND_WRITTEN = {"forked-crew": {"crew.fork", "activity.set_crew"}}
+
+
 def test_no_stray_golden_files():
-    allowed = ({f"{n}.changes.json" for n in CHANGED} | {f"{n}.plan.json" for n in CHANGED}
+    allowed = ({f"{n}.changes.json" for n in {*CHANGED, *HAND_WRITTEN}}
+               | {f"{n}.plan.json" for n in {*CHANGED, *HAND_WRITTEN}}
                | {f"{n}.refused.json" for n in REFUSED})
     assert {p.name for p in SCENARIOS.iterdir()} <= allowed
 
@@ -328,11 +345,17 @@ def test_bidsheet_s_dry_run_of_a_scenario_is_checked_in_beside_it(name):
     assert [r["op"] for r in plan["ops"]] == [op["op"] for op in ops]
     made = {op["ref"]: _kind(op["op"]) for op in ops
             if op["op"] in CREATING and str(op.get("ref", "")).startswith("new:")}
-    tokens = {k: v for k, v in plan["created"].items() if not k.startswith("crew:")}
+    tokens = {k: v for k, v in plan["created"].items()
+              if not k.startswith(("crew:", "crew_member:"))}
     assert tokens == made
     copies = {k for k in plan["created"] if k.startswith("crew:")}
-    assert copies <= {f"crew:{op['ref']}" for op in ops if op["op"] == "crew.update_members"}
+    assert copies <= ({f"crew:{op['ref']}" for op in ops if op["op"] == "crew.update_members"}
+                      | {f"crew:{op['fields']['crew_id']}" for op in ops
+                         if op["op"] == "activity.set_crew"})
     assert all(plan["created"][k] == "crew" for k in copies)
+    members = {k for k in plan["created"] if k.startswith("crew_member:")}
+    assert all(plan["created"][k] == "member" for k in members)
+    assert not members or copies
     deletes = {(_kind(op["op"]), op["ref"]) for op in ops if op["op"].endswith(".delete")}
     assert {(d["kind"], d["id"]) for d in plan["deleted"]} == deletes
     assert set(plan["totals"]) == {"before", "after"}
@@ -351,3 +374,27 @@ def test_the_library_crew_scenario_s_plan_names_the_copy():
     assert plan["created"] == {f"crew:{crew}": "crew"}
     assert (f"library crew {crew} copied into this estimate as crew crew:{crew}"
             in plan["warnings"])
+
+
+@pytest.mark.parametrize("name", sorted(HAND_WRITTEN))
+def test_a_hand_written_scenario_says_so_and_has_bidsheet_s_plan(name):
+    changes, plan = _changes(name), _plan(name)
+    assert any(n.startswith("hand-written") for n in changes["notes"])
+    assert changes["rows"] == []
+    assert {op["op"] for op in changes["ops"]} == HAND_WRITTEN[name]
+    assert plan["dry_run"] is True
+    assert [r["op"] for r in plan["ops"]] == [op["op"] for op in changes["ops"]]
+    assert set(plan["totals"]) == {"before", "after"}
+
+
+def test_the_forked_crew_s_token_names_its_copy():
+    changes, plan = _changes("forked-crew"), _plan("forked-crew")
+    fork = next(op for op in changes["ops"] if op["op"] == "crew.fork")
+    token = fork["fields"]["token"]
+    assert plan["created"][token] == "crew"
+    set_crew = next(op for op in changes["ops"] if op["op"] == "activity.set_crew")
+    assert set_crew["fields"]["crew_id"] == token
+    entry = next(r for r in plan["ops"] if r["op"] == "crew.fork")
+    assert set(entry["before"]) == {"activity_id", "crew_id"}
+    assert set(entry["after"]) == {"activity_id", "crew_id", "name", "cloned_from_id",
+                                   "hours_per_shift", "crew_factor", "members", "member_ids"}

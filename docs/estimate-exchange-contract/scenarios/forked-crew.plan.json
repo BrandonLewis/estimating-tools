@@ -1,0 +1,120 @@
+{
+ "created": {
+  "new:c1": "crew"
+ },
+ "deleted": [],
+ "dry_run": true,
+ "ops": [
+  {
+   "after": {
+    "activity_id": 1,
+    "cloned_from_id": null,
+    "crew_factor": "1.050",
+    "crew_id": "new:c1",
+    "hours_per_shift": "10.00",
+    "member_ids": [
+     "member:0.0",
+     "member:0.1"
+    ],
+    "members": [
+     {
+      "classification": "Laborer",
+      "count": "3.00",
+      "hourly_rate_override": "50.00",
+      "labor_rate_id": null,
+      "sort_order": 0
+     },
+     {
+      "classification": "OPER",
+      "count": "1.00",
+      "hourly_rate_override": null,
+      "labor_rate_id": 1,
+      "sort_order": 1
+     }
+    ],
+    "name": "Excavation crew — Excavate"
+   },
+   "before": {
+    "activity_id": 1,
+    "crew_id": 1
+   },
+   "index": 0,
+   "op": "crew.fork",
+   "ref": 1
+  },
+  {
+   "after": {
+    "crew_id": "new:c1",
+    "duration_shifts": "2.00"
+   },
+   "before": {
+    "crew_id": 2,
+    "duration_shifts": "2.00"
+   },
+   "index": 1,
+   "op": "activity.set_crew",
+   "ref": 6
+  }
+ ],
+ "totals": {
+  "after": {
+   "bid_total": "23440.20",
+   "bid_totals": [
+    {
+     "amount": "23440.20",
+     "display_order": 0,
+     "id": 1,
+     "includes_unscheduled": true,
+     "is_primary": true,
+     "name": "Base Bid",
+     "schedule_ids": [
+      1
+     ]
+    },
+    {
+     "amount": "555.95",
+     "display_order": 1,
+     "id": 2,
+     "includes_unscheduled": false,
+     "is_primary": false,
+     "name": "Alternate 1",
+     "schedule_ids": [
+      2
+     ]
+    }
+   ],
+   "markup_total": "2357.40",
+   "total_estimated_cost": "21074.00"
+  },
+  "before": {
+   "bid_total": "20163.00",
+   "bid_totals": [
+    {
+     "amount": "20163.00",
+     "display_order": 0,
+     "id": 1,
+     "includes_unscheduled": true,
+     "is_primary": true,
+     "name": "Base Bid",
+     "schedule_ids": [
+      1
+     ]
+    },
+    {
+     "amount": "556.90",
+     "display_order": 1,
+     "id": 2,
+     "includes_unscheduled": false,
+     "is_primary": false,
+     "name": "Alternate 1",
+     "schedule_ids": [
+      2
+     ]
+    }
+   ],
+   "markup_total": "2059.50",
+   "total_estimated_cost": "18095.00"
+  }
+ },
+ "warnings": []
+}

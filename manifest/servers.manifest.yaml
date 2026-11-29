@@ -3,7 +3,9 @@ servers:
   - id: bidmanager
     description: "BidSheet.ai estimating data (projects, bid items, estimates, assemblies, quotes, work packages)."
     url_env: BIDMANAGER_MCP_URL
-    url_default: "https://www.bidsheet.ai/mcp/"   # canonical OAuth host (www); the live endpoint is /mcp/ (with slash)
+    url_default: "https://www.bidsheet.ai/mcp"    # canonical OAuth host (www). No trailing slash: it must equal the
+                                                  # protected-resource metadata's `resource` (strict MCP clients reject a
+                                                  # mismatch); the server serves /mcp and /mcp/ alike (BidManager #643)
     transport: http
     auth:
       oauth: true                 # primary (BidManager #519)
@@ -16,7 +18,7 @@ servers:
   - id: conformed
     description: "conformed.ai document-conformance (plans/specs, conformance checks)."
     url_env: CONFORMED_MCP_URL
-    url_default: "https://conformed.ai/mcp/"
+    url_default: "https://conformed.ai/mcp"        # no trailing slash: matches the metadata `resource` (conformed.ai #233)
     transport: http
     auth:
       oauth: true                 # primary (conformed.ai #186)

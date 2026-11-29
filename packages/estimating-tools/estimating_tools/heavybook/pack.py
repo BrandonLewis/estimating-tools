@@ -117,6 +117,7 @@ class HeavyBookPack:
         if styled:
             print("warning: a HeavyBook style pack no longer applies -- the book's look is its "
                   "template now (heavybook/template/README.md); ignored", file=sys.stderr)
+        _refuse_unpriceable_markup(payload)
         keep = {k: options[k] for k in ("exported_at", "host", "allow_dropped") if k in options}
         return self._template_for(options.get("template")).build(payload, Path(out),
                                                                  options=keep)
@@ -191,8 +192,10 @@ class HeavyBookPack:
         if book.decl.kind == "code":
             from estimating_tools.heavybook.refresh import extras
 
-            return extras(book, fresh, exported_at=exported_at)
-        return self._template().refresh_extras(book, payload, fresh, exported_at=exported_at)
+            out = extras(book, fresh, exported_at=exported_at)
+        else:
+            out = self._template().refresh_extras(book, payload, fresh, exported_at=exported_at)
+        return _with_markup_guard(out, fresh)
 
     def upgrade_stamp(self, raw: dict, wb) -> dict:
         """The current stamp document for any older stamp HeavyBook wrote;
@@ -234,3 +237,32 @@ class HeavyBookPack:
 def pack() -> HeavyBookPack:
     """The registered entry point: a HeavyBook pack."""
     return HeavyBookPack()
+
+
+def _refuse_unpriceable_markup(payload) -> None:
+    """HeavyBook's Bid Form rebuilds the bid factor from the markup percentage
+    and amount; refuse an estimate it would misprice (#500). A payload that does
+    not parse is left to the fill, which says what is wrong with it."""
+    from estimating_tools.exchange import model as M
+    from estimating_tools.exchange.types import BuildRefused
+
+    try:
+        est = M.parse(payload).estimate
+    except M.PayloadError:
+        return
+    why = M.markup_unpriceable(est)
+    if why:
+        raise BuildRefused("payload", M.MARKUP_UNPRICEABLE.format(why=why))
+
+
+def _with_markup_guard(extras, fresh):
+    """``extras`` with a structural line when the fresh read's markup is one the
+    Bid Form cannot price (#500): a refresh then writes nothing."""
+    from dataclasses import replace
+
+    from estimating_tools.exchange import model as M
+
+    why = M.markup_unpriceable(fresh.estimate)
+    if not why:
+        return extras
+    return replace(extras, structural=[*extras.structural, M.MARKUP_UNPRICEABLE.format(why=why)])

@@ -15012,6 +15012,278 @@
    },
    "conditional": [
     [
+     "A25:J25",
+     [
+      [
+       "expression",
+       null,
+       [
+        "$H25=\"Equipment\""
+       ],
+       10,
+       null,
+       {
+        "fill": [
+         "FFF5F6FA",
+         "FFF5F6FA"
+        ],
+        "font": [
+         false,
+         false,
+         "FF1747B5"
+        ],
+        "numFmt": null
+       }
+      ],
+      [
+       "expression",
+       null,
+       [
+        "OR($H25=\"Material\",$H25=\"Other\")"
+       ],
+       11,
+       null,
+       {
+        "fill": [
+         "FFF7F9F0",
+         "FFF7F9F0"
+        ],
+        "font": [
+         false,
+         false,
+         "FF1747B5"
+        ],
+        "numFmt": null
+       }
+      ],
+      [
+       "expression",
+       null,
+       [
+        "$H25=\"Subcontract\""
+       ],
+       12,
+       null,
+       {
+        "fill": [
+         "FFFBF5F0",
+         "FFFBF5F0"
+        ],
+        "font": [
+         false,
+         false,
+         "FF1747B5"
+        ],
+        "numFmt": null
+       }
+      ]
+     ]
+    ],
+    [
+     "A26:J26",
+     [
+      [
+       "expression",
+       null,
+       [
+        "$H26=\"Equipment\""
+       ],
+       15,
+       null,
+       {
+        "fill": [
+         "FFF5F6FA",
+         "FFF5F6FA"
+        ],
+        "font": [
+         false,
+         false,
+         "FF1747B5"
+        ],
+        "numFmt": null
+       }
+      ],
+      [
+       "expression",
+       null,
+       [
+        "OR($H26=\"Material\",$H26=\"Other\")"
+       ],
+       16,
+       null,
+       {
+        "fill": [
+         "FFF7F9F0",
+         "FFF7F9F0"
+        ],
+        "font": [
+         false,
+         false,
+         "FF1747B5"
+        ],
+        "numFmt": null
+       }
+      ],
+      [
+       "expression",
+       null,
+       [
+        "$H26=\"Subcontract\""
+       ],
+       17,
+       null,
+       {
+        "fill": [
+         "FFFBF5F0",
+         "FFFBF5F0"
+        ],
+        "font": [
+         false,
+         false,
+         "FF1747B5"
+        ],
+        "numFmt": null
+       }
+      ]
+     ]
+    ],
+    [
+     "A27:J27",
+     [
+      [
+       "expression",
+       null,
+       [
+        "$H27=\"Equipment\""
+       ],
+       20,
+       null,
+       {
+        "fill": [
+         "FFF5F6FA",
+         "FFF5F6FA"
+        ],
+        "font": [
+         false,
+         false,
+         "FF1747B5"
+        ],
+        "numFmt": null
+       }
+      ],
+      [
+       "expression",
+       null,
+       [
+        "OR($H27=\"Material\",$H27=\"Other\")"
+       ],
+       21,
+       null,
+       {
+        "fill": [
+         "FFF7F9F0",
+         "FFF7F9F0"
+        ],
+        "font": [
+         false,
+         false,
+         "FF1747B5"
+        ],
+        "numFmt": null
+       }
+      ],
+      [
+       "expression",
+       null,
+       [
+        "$H27=\"Subcontract\""
+       ],
+       22,
+       null,
+       {
+        "fill": [
+         "FFFBF5F0",
+         "FFFBF5F0"
+        ],
+        "font": [
+         false,
+         false,
+         "FF1747B5"
+        ],
+        "numFmt": null
+       }
+      ]
+     ]
+    ],
+    [
+     "A36:J36",
+     [
+      [
+       "expression",
+       null,
+       [
+        "$H36=\"Equipment\""
+       ],
+       29,
+       null,
+       {
+        "fill": [
+         "FFF5F6FA",
+         "FFF5F6FA"
+        ],
+        "font": [
+         false,
+         false,
+         "FF1747B5"
+        ],
+        "numFmt": null
+       }
+      ],
+      [
+       "expression",
+       null,
+       [
+        "OR($H36=\"Material\",$H36=\"Other\")"
+       ],
+       30,
+       null,
+       {
+        "fill": [
+         "FFF7F9F0",
+         "FFF7F9F0"
+        ],
+        "font": [
+         false,
+         false,
+         "FF1747B5"
+        ],
+        "numFmt": null
+       }
+      ],
+      [
+       "expression",
+       null,
+       [
+        "$H36=\"Subcontract\""
+       ],
+       31,
+       null,
+       {
+        "fill": [
+         "FFFBF5F0",
+         "FFFBF5F0"
+        ],
+        "font": [
+         false,
+         false,
+         "FF1747B5"
+        ],
+        "numFmt": null
+       }
+      ]
+     ]
+    ],
+    [
      "G8",
      [
       [
@@ -15197,7 +15469,7 @@
        [
         "$H32=\"No rate\""
        ],
-       14,
+       23,
        null,
        {
         "fill": [
@@ -15223,7 +15495,7 @@
        [
         "$H33=\"No rate\""
        ],
-       15,
+       24,
        null,
        {
         "fill": [
@@ -15249,7 +15521,7 @@
        [
         "$H34=\"No rate\""
        ],
-       16,
+       25,
        null,
        {
         "fill": [
@@ -15275,7 +15547,7 @@
        [
         "$H35=\"No rate\""
        ],
-       17,
+       26,
        null,
        {
         "fill": [
@@ -15348,7 +15620,7 @@
        [
         "$I26=\"QUOTE\""
        ],
-       10,
+       13,
        null,
        {
         "fill": [
@@ -15369,7 +15641,7 @@
        [
         "$I26=\"PLUG\""
        ],
-       11,
+       14,
        null,
        {
         "fill": [
@@ -15395,7 +15667,7 @@
        [
         "$I27=\"QUOTE\""
        ],
-       12,
+       18,
        null,
        {
         "fill": [
@@ -15416,7 +15688,7 @@
        [
         "$I27=\"PLUG\""
        ],
-       13,
+       19,
        null,
        {
         "fill": [
@@ -15442,7 +15714,7 @@
        [
         "$I36=\"QUOTE\""
        ],
-       18,
+       27,
        null,
        {
         "fill": [
@@ -15463,7 +15735,7 @@
        [
         "$I36=\"PLUG\""
        ],
-       19,
+       28,
        null,
        {
         "fill": [
@@ -20503,6 +20775,74 @@
     }
    },
    "conditional": [
+    [
+     "A18:J18",
+     [
+      [
+       "expression",
+       null,
+       [
+        "$H18=\"Equipment\""
+       ],
+       7,
+       null,
+       {
+        "fill": [
+         "FFF5F6FA",
+         "FFF5F6FA"
+        ],
+        "font": [
+         false,
+         false,
+         "FF1747B5"
+        ],
+        "numFmt": null
+       }
+      ],
+      [
+       "expression",
+       null,
+       [
+        "OR($H18=\"Material\",$H18=\"Other\")"
+       ],
+       8,
+       null,
+       {
+        "fill": [
+         "FFF7F9F0",
+         "FFF7F9F0"
+        ],
+        "font": [
+         false,
+         false,
+         "FF1747B5"
+        ],
+        "numFmt": null
+       }
+      ],
+      [
+       "expression",
+       null,
+       [
+        "$H18=\"Subcontract\""
+       ],
+       9,
+       null,
+       {
+        "fill": [
+         "FFFBF5F0",
+         "FFFBF5F0"
+        ],
+        "font": [
+         false,
+         false,
+         "FF1747B5"
+        ],
+        "numFmt": null
+       }
+      ]
+     ]
+    ],
     [
      "G6",
      [
@@ -36683,6 +37023,74 @@
     }
    },
    "conditional": [
+    [
+     "A13:J13",
+     [
+      [
+       "expression",
+       null,
+       [
+        "$H13=\"Equipment\""
+       ],
+       4,
+       null,
+       {
+        "fill": [
+         "FFF5F6FA",
+         "FFF5F6FA"
+        ],
+        "font": [
+         false,
+         false,
+         "FF1747B5"
+        ],
+        "numFmt": null
+       }
+      ],
+      [
+       "expression",
+       null,
+       [
+        "OR($H13=\"Material\",$H13=\"Other\")"
+       ],
+       5,
+       null,
+       {
+        "fill": [
+         "FFF7F9F0",
+         "FFF7F9F0"
+        ],
+        "font": [
+         false,
+         false,
+         "FF1747B5"
+        ],
+        "numFmt": null
+       }
+      ],
+      [
+       "expression",
+       null,
+       [
+        "$H13=\"Subcontract\""
+       ],
+       6,
+       null,
+       {
+        "fill": [
+         "FFFBF5F0",
+         "FFFBF5F0"
+        ],
+        "font": [
+         false,
+         false,
+         "FF1747B5"
+        ],
+        "numFmt": null
+       }
+      ]
+     ]
+    ],
     [
      "H12",
      [

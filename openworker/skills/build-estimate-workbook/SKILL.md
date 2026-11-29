@@ -36,6 +36,17 @@ the other:
   the shipped four-layer model (see `references/estimate-spec-model.md`)
   and are profile-governed: the output is the workbook shape the org's
   estimators build in by hand.
+- **`est-estimate build --pack fieldbook <estimate>.workbook.json OUT.xlsx`**
+  (fieldbook from BidSheet.ai) — builds the same fieldbook book from an estimate's
+  workbook payload instead of a spec: fetch the payload with `est-estimate fetch` as
+  `build-heavybook-workbook` does, to a file you never open. The book is stamped with the
+  exchange stamp, carries a read-only Crews sheet of the estimate's crew copies, and its
+  Checks sheet sets the book's item direct costs (rule 11) and bid (rule 12) beside
+  BidSheet.ai's. Until BidManager #1701, rule 11 shows an expected ✗ on items with timed
+  equipment, labour burden, or an activity count or crew factor other than 1 (BidSheet.ai
+  prices those differently). It does **not** send back yet: `read`, `apply`, `patch` and
+  `refresh` on a fieldbook book stay "not yet" until delivery 3 (waits on BidManager #1701). Until then a
+  fieldbook book from a spec still goes back through read-back and `bm-sync` below.
 - **`est-estimate cip-buildup <config.json>`** — the BM-aligned CIP
   structure-buildup workbook: a normalized `Rates` sheet, one buildup
   sheet per structure with generic cost blocks, and a sub-spread that
@@ -124,6 +135,17 @@ hand-build the frame — scaffold it:
    rebuilt from the takeoff's per-element breakdown. Hand-edited items are
    skipped (pass `--force` to overwrite); show the report — it carries the
    official-vs-measured deltas and every unmatched row/item.
+
+   In the fieldbook pack each measured line also carries its **pay unit**
+   (the item's uom), count, width, model weight and **model qty** (the IFC
+   measure in that unit), so SF / SY / LF / LB / TON / EA items total in their
+   own unit on the item sheet. A **lump-sum** item's quantity is 1 however many
+   elements the model holds; its elements are listed on one line (or in a note
+   on a lump-sum recipe). An item **no takeoff measured** keeps its bid
+   schedule quantity as one count line, "Bid schedule quantity (no model
+   takeoff)", so its check passes; tell the user which items those are (the
+   report's last section) — their quantity is the agency's, not measured. A
+   takeoff applied later replaces that line.
 
    **One takeoff per structure model is fine: apply them in sequence.** When
    an item is measured in more than one model (rebar in the bridge and in the
