@@ -64,7 +64,15 @@ FIXTURE_FIELDS_SINCE_OLD_BOOKS = {("estimate", "project", "display_project_id"),
                                   ("resources", "*", "supplier"),
                                   *(("estimate", f) for f in ("markup_mode", "markup_lines",
                                                                "bond_percentage")),
-                                  *(("crews", "*", f) for f in CREW_FIELDS_SINCE_OLD_BOOKS)}
+                                  *(("crews", "*", f) for f in CREW_FIELDS_SINCE_OLD_BOOKS),
+                                  # contract 1.6
+                                  ("estimate", "shift"), ("work_rules",),
+                                  ("activities", "*", "hours_per_shift_override"),
+                                  ("activities", "*", "hours_per_shift_source"),
+                                  ("crews", "*", "hours_per_shift_override"),
+                                  ("crews", "*", "members", "*", "premium_factor"),
+                                  ("rates", "labor", "*", "work_rule_id"),
+                                  ("resources", "*", "crew_member_id")}
 
 
 def _parents(doc, parents: list) -> list:
@@ -83,13 +91,30 @@ def _has_path(doc: dict, path: tuple) -> bool:
     return any(leaf in node for node in _parents(doc, parents))
 
 
+#: Each activity's ``v`` and ``hours_per_shift`` as the old books read them.
+#: Contract 1.6 (BidSheet.ai #1810) reads ``hours_per_shift`` as the effective
+#: value (activity 1 follows its crew's 10 hours; it priced at them before
+#: too) and the regenerated fixture's assemblies follow, so every activity's
+#: ``v`` moved. No cost moved.
+ACTIVITIES_AS_OF_OLD_BOOKS = {
+    1: ("e75e9841d0ce53e9", "8.0"), 3: ("3da96ee0204bafcf", "8.0"),
+    4: ("94f2390d96e48a48", "8.0"), 5: ("927a7aef00122903", "8.0"),
+    6: ("d99670e1b39c54a4", "8.0"), 7: ("9fbd68ff68b2ba28", "8.0"),
+    8: ("3a4733f2858ff95c", "8.0"),
+}
+
+
 def fixture_doc_as_of_old_books():
-    """The fixture without ``FIXTURE_FIELDS_SINCE_OLD_BOOKS``."""
+    """The fixture without ``FIXTURE_FIELDS_SINCE_OLD_BOOKS``, its activities'
+    ``v`` and hours as ``ACTIVITIES_AS_OF_OLD_BOOKS``."""
     doc = fixture_doc()
     for path in FIXTURE_FIELDS_SINCE_OLD_BOOKS:
         *parents, leaf = path
         for node in _parents(doc, parents):
             node.pop(leaf, None)
+    for activity in doc["activities"]:
+        if activity["id"] in ACTIVITIES_AS_OF_OLD_BOOKS:
+            activity["v"], activity["hours_per_shift"] = ACTIVITIES_AS_OF_OLD_BOOKS[activity["id"]]
     return doc
 
 

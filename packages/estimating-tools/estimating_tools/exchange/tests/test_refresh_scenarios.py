@@ -4,6 +4,8 @@ shift every formula as Excel does (openpyxl's own insert and delete do not),
 next to server changes on the same, adjacent and copied rows."""
 from __future__ import annotations
 
+import copy
+
 from types import SimpleNamespace
 
 import pytest
@@ -189,12 +191,28 @@ def test_a_server_delete_of_a_copied_row_is_a_collision(tmp_path):
     assert "deleted in BidSheet.ai, copied in this book" in str(collision)
 
 
-def test_a_server_change_to_a_cut_row_is_a_collision(tmp_path):
+def test_a_server_change_to_a_moved_row_is_a_collision(tmp_path):
+    """A cut sent as a move (contract 1.3) is the same row in its new place:
+    BidSheet.ai's new quantity would be sent back as the book's old one."""
     path = _book(tmp_path)
+    _excel_cut_resource(path, 2, 5)
+    assert [o[:2] for o in _ops(path)] == [("resource.move", 2)]
+    before = path.read_bytes()
+    report = _refresh(path, _fresh({2: {"quantity": "5.000"}}))
+    (collision,) = report.collisions
+    assert "BidSheet.ai 5, this book 2" in str(collision)
+    assert path.read_bytes() == before
+
+
+def test_a_server_change_to_a_cut_row_is_a_collision(tmp_path):
+    doc = H.fixture_doc()
+    doc["contract_version"] = "1.2"                        # no moves: a create and a delete
+    path = H.build_book(doc, tmp_path / "e1.xlsx")
     _excel_cut_resource(path, 2, 5)
     assert sorted(o[0] for o in _ops(path)) == ["resource.create", "resource.delete"]
     before = path.read_bytes()
-    report = _refresh(path, _fresh({2: {"quantity": "5.000"}}))
+    fresh = _fresh({2: {"quantity": "5.000"}}, doc=copy.deepcopy(doc))
+    report = _refresh(path, fresh)
     (collision,) = report.collisions
     assert "changed in BidSheet.ai (quantity) and deleted in this book" in str(collision)
     assert path.read_bytes() == before

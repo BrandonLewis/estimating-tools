@@ -300,3 +300,35 @@ def test_a_1_4_read_in_percentage_mode_without_bond_builds():
     doc = X.payload()
     doc["estimate"].update(markup_mode="percentage", markup_lines=[], bond_percentage="0.00")
     assert from_model(doc) == X.model_config()
+
+
+@pytest.mark.parametrize("rid,edit", [
+    (34, {"time_value": "2", "time_unit": "DAYS"}),                       # material
+    (34, {"component_type": "other", "time_value": "0"}),                 # other, even at 0
+    (33, {"unit": "DAY"}),                                                # a day-rate excavator
+    (33, {"unit": " daily ", "time_unit": "HOURS", "time_value": "64"}),  # case-blind, trimmed
+], ids=["material", "other", "equipment-day", "equipment-daily"])
+def test_a_line_bidsheet_times_and_fieldbook_cannot_refuses(rid, edit):
+    """BidSheet.ai prices these over their time (#1701, #498); fieldbook times
+    only hourly labor and equipment on its crew rows, so it would misprice them."""
+    doc = X.payload()
+    _resource(doc, rid).update(edit)
+    with pytest.raises(FromModelError, match=rf"line {rid} .*time_value.*HeavyBook"):
+        from_model(doc)
+
+
+def test_a_timed_subcontractor_line_is_still_quantity_times_unit_cost():
+    """A sub's price is never over time, so its time_value changes nothing."""
+    doc = X.payload()
+    _resource(doc, 36).update(time_value="5", time_unit="DAYS")
+    lines = _item_rows(from_model(doc), "2")["labor"][1]["lines"]
+    assert [(ln["exchange"]["id"], ln["qty"], ln["unit_price"]) for ln in lines] == \
+        [(36, 460, 18)]
+
+
+def test_an_hourly_equipment_line_timed_in_hours_is_a_crew_row():
+    doc = X.payload()
+    _resource(doc, 33).update(unit="HR", time_value="64", time_unit="HOURS")
+    crew = _item_rows(from_model(doc), "2")["labor"][0]["crew"]
+    row = next(c for c in crew if c["exchange"]["id"] == 33)
+    assert (row["count"], row["days"], row["exchange"]["time_unit"]) == (1, 64, "HOURS")

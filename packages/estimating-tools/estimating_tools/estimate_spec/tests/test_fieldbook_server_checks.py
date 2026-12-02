@@ -94,3 +94,23 @@ def test_dotted_item_numbers_build_and_each_row_shows_its_own_cost(tmp_path):
     assert [str(r[2]) for r in r11] == ["2.1", "203.05"]
     assert [round(r[4], 2) for r in r11] == [1520, 52158.4]
     assert [r[5] for r in r11] == ["✓", "✓"]
+
+
+def test_an_hourly_equipment_line_timed_in_hours_costs_what_bidsheet_does(tmp_path):
+    """BidSheet.ai's rate_time (#1701, #498): an hourly rate over hours as they
+    are. 64 hours of the 145/hour excavator is the 8 days at 8 hours it was,
+    so item 2 still checks at BidSheet.ai's 52,158.40."""
+    doc = X.payload()
+    for res in doc["resources"]:
+        if res["id"] == 33:
+            res.update(unit="HR", time_value="64", time_unit="HOURS")
+    cfg = from_model.from_model(doc)
+    wb = B.generate(cfg, fieldbook_pack(),
+                    exchange=X.identity.Baseline(payload=doc, host=X.HOST,
+                                                 exported_at=X.EXPORTED_AT))
+    path = tmp_path / "hours.xlsx"
+    wb.save(path)
+    _ws, rows = _checks(path)
+    r11 = _rule(rows, 11)
+    assert [round(r[3], 2) for r in r11] == [1520, 52158.4]
+    assert [r[5] for r in r11] == ["✓", "✓"]

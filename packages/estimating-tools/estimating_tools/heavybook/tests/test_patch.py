@@ -406,6 +406,31 @@ def _server(doc, cs, start=50, keep_library=False):
             res = next(r for r in fresh["resources"] if r["id"] == op["ref"])
             res.update(f)
             res["v"] = _v(res["id"] + 500)
+        elif name == "resource.move":
+            # Contract 1.3: the line keeps its id; at ``position`` among the
+            # new activity's top-level manual lines, which are renumbered
+            # 0, 1, ... (each one whose sort_order changes gets a new v).
+            res = next(r for r in fresh["resources"] if r["id"] == op["ref"])
+            res["activity_id"] = resolve(f["activity_id"])
+            sibs = sorted((r for r in fresh["resources"]
+                           if r["activity_id"] == res["activity_id"] and r is not res
+                           and r.get("parent_component_id") is None and not r["managed_by"]),
+                          key=lambda r: (r["sort_order"], r["id"]))
+            sibs.insert(f.get("position", len(sibs)), res)
+            for n, r in enumerate(sibs):
+                if r is res or r["sort_order"] != n:
+                    r["sort_order"] = n
+                    r["v"] = _v(r["id"] + 700)
+        elif name == "step.move":
+            step = next(st for a in fresh["activities"] for st in a["steps"]
+                        if st["id"] == op["ref"])
+            for a in fresh["activities"]:
+                if step in a["steps"]:
+                    a["steps"].remove(step)
+            dest = acts[resolve(f["activity_id"])]
+            step["sort_order"] = len(dest["steps"])
+            step["v"] = _v(step["id"] + 700)
+            dest["steps"].append(step)
         elif name == "crew.update_members":
             crew = next(c for c in fresh["crews"] if c["id"] == op["ref"])
             if crew["scope"] == "library":
@@ -974,7 +999,7 @@ def test_a_baseline_only_patch_leaves_the_workbook_part_alone(tmp_path):
     before = _parts(path)["xl/workbook.xml"]
     p = hb_pack.pack()
     read = p.read(path)
-    fresh = H.fixture_doc()
+    fresh = H.fixture_doc_as_of_old_books()  # V1 was read before 1.6
     fresh["resources"] = [r for r in fresh["resources"] if r["id"] != 3]
     report = p.patch(path, read.change_set, ApplyResult.from_plan(
         {"created": {}, "deleted": ["resource:3"], "totals": {}}, dry_run=False), fresh)
@@ -1188,3 +1213,26 @@ def test_a_share_change_a_patch_notes_stays_stale_until_a_rebuild(tmp_path):
     newer["shares"][0]["fraction"] = "0.8"
     refused = p.refresh(path, newer)
     assert not refused.clean and refused.structural == [SHARES_CHANGED]
+
+
+def test_a_line_moved_between_two_lines_patches_its_v_and_its_renumbered_sibling(tmp_path):
+    """Contract 1.3 (#495): the cut line keeps its id; BidSheet.ai renumbers
+    the lines it is placed among, so the one below it gets a new v too."""
+    path = H.build_book(H.fixture_doc(), tmp_path / "book.xlsx")
+    wb = H.open_book(path)
+    ws = wb[H.CR_TAB]
+    src = H.cr_row(ws, "RESOURCE", 7)                      # Concrete, under Pour
+    H.cut_rows(ws, src, src, H.cr_row(ws, "RESOURCE", 6))  # between Prep's two lines
+    H.save_book(wb, path)
+    first, fresh, report = _patched(path)
+    assert [(op["op"], op["ref"], op["fields"]) for op in first.change_set.ops] == [
+        ("resource.move", 7, {"activity_id": 4, "position": 1})]
+    assert report.baseline_replaced, report.problems
+    by_id = {r["id"]: r for r in fresh["resources"]}
+    assert (by_id[7]["activity_id"], by_id[7]["sort_order"], by_id[6]["sort_order"]) == (4, 1, 2)
+    ws = H.open_book(path)[H.CR_TAB]
+    for rid in (5, 7, 6):
+        r = H.cr_row(ws, "RESOURCE", rid)
+        assert ws[f"{CR.V}{r}"].value == by_id[rid]["v"], rid
+    assert H.cr_row(ws, "RESOURCE", 7) < H.cr_row(ws, "RESOURCE", 6)
+    _clean(path)

@@ -21,7 +21,7 @@
    },
    "op": "activity.move",
    "ref": 6,
-   "v": "d99670e1b39c54a4"
+   "v": "5a4fcca5faba2dff"
   },
   {
    "fields": {
@@ -29,7 +29,7 @@
     "count": 1,
     "crew_factor": "1",
     "estimate_item_id": 1,
-    "hours_per_shift": "8",
+    "hours_per_shift": "10",
     "name": "Excavate",
     "production_unit": "DAYS",
     "sort_order": 1

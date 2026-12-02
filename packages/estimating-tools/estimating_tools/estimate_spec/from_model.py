@@ -13,6 +13,9 @@ from estimating_tools.estimate_spec.build import literal, sheet_title
 from estimating_tools.exchange import model as M
 
 _TIMED = ("labor", "equipment")
+#: Line units BidSheet.ai reads as a per-day rate (``Component.DAY_RATE_UNITS``,
+#: #1701); any other unit, blank included, is an hourly rate.
+_DAY_RATE_UNITS = frozenset({"DAY", "DAYS", "DY", "DAILY"})
 _COMPONENT_TYPES = {"subcontractor": "subcontract"}
 _ZERO_COSTS = ("labor", "equipment", "material", "subcontract")
 
@@ -70,6 +73,26 @@ def _refuse_unshowable(wb) -> None:
             continue
         raise FromModelError(f"{_who(act)} {why}; fieldbook shows only top-level GENERIC "
                              "activities without steps")
+
+
+def _refuse_untimeable(wb) -> None:
+    """Fieldbook times a line only on a crew row, in hours at an hourly rate.
+    BidSheet.ai prices a material or other line with a ``time_value`` over its
+    time, and an equipment line whose unit is a day rate over days (#1701,
+    #498): neither has a row here that prices it so."""
+    for res in wb.resources:
+        if res.time_value is None or res.component_type in ("labor", "subcontractor"):
+            continue
+        if res.component_type != "equipment":
+            why = f"is a {res.component_type} line with a time_value"
+        elif (res.unit or "").strip().upper() in _DAY_RATE_UNITS:
+            why = f"is a day-rate ({res.unit.strip()}) equipment line with a time_value"
+        else:
+            continue
+        raise FromModelError(
+            f"line {res.id} ({res.name}) {why}; BidSheet.ai prices it over that time and "
+            "fieldbook times only hourly labor and equipment, so it would misprice it. "
+            "Build the HeavyBook workbook instead")
 
 
 def _shift_hours(wb) -> int | float:
@@ -221,6 +244,7 @@ def from_model(payload: dict) -> dict:
     if why:
         raise FromModelError(M.MARKUP_UNPRICEABLE.format(why=why))
     _refuse_unshowable(wb)
+    _refuse_untimeable(wb)
     shift_hours = _shift_hours(wb)
 
     by_activity: dict[int, list] = {}
