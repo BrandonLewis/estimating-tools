@@ -4,22 +4,9 @@
    {
     "fields": {
      "activity_id": 1,
-     "component_type": "labor",
-     "includes_burden": false,
-     "labor_cost_basis": "production",
-     "name": "Foreman",
-     "quantity": "1",
-     "sort_order": 0,
-     "time_unit": "HOURS",
-     "time_value": "4",
-     "unit_cost": "300"
+     "position": 1
     },
-    "op": "resource.create",
-    "ref": "new:r1"
-   },
-   {
-    "fields": {},
-    "op": "resource.delete",
+    "op": "resource.move",
     "ref": 3,
     "v": "3e5541b841ecfc01"
    }
@@ -30,11 +17,6 @@
     "op_index": 0,
     "row": 10,
     "sheet": "Cost Report"
-   },
-   {
-    "op_index": 1,
-    "row": null,
-    "sheet": "Cost Report"
    }
   ]
  },
@@ -44,7 +26,7 @@
     "fields": {},
     "op": "activity.delete",
     "ref": 7,
-    "v": "9fbd68ff68b2ba28"
+    "v": "551c2f025606860e"
    }
   ],
   "problems": [],

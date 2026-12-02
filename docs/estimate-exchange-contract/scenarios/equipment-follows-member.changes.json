@@ -1,0 +1,42 @@
+{
+ "estimate_id": 1,
+ "estimate_v": "ac6cc8eec0e04323",
+ "notes": [
+  "hand-written: HeavyBook's reader has no crew-member link; this scenario exists so BidSheet.ai's plan for resource.update's crew_member_id and the follower's restamped quantity is golden (contract 1.6, BidManager #1764 slice 2)"
+ ],
+ "ops": [
+  {
+   "fields": {
+    "crew_member_id": 2
+   },
+   "op": "resource.update",
+   "ref": 1,
+   "v": "8351b6e723234615"
+  },
+  {
+   "fields": {
+    "members": [
+     {
+      "classification": "Laborer",
+      "count": "2",
+      "hourly_rate_override": "50.00",
+      "sort_order": 0
+     },
+     {
+      "classification": "OPER",
+      "count": "2",
+      "labor_rate_id": 1,
+      "sort_order": 1
+     }
+    ]
+   },
+   "op": "crew.update_members",
+   "ref": 1,
+   "v": "5e68b40e2a6f0914"
+  }
+ ],
+ "rows": [],
+ "summary": [
+  "CAT 336 follows the Excavation crew's OPER member; a second OPER restamps its quantity"
+ ]
+}

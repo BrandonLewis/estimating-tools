@@ -43,18 +43,18 @@ silent misprice (contract rule 14).
 ## The exchange contract, in one screen
 
 The full contract is `docs/estimate-exchange-contract.md` in the estimating-tools repo
-(contract 1.5); where this summary is shorter or differs, the full contract governs.
+(contract 1.6); where this summary is shorter or differs, the full contract governs.
 
 - An op is `{op, ref, v, fields}`. `ref` is the row's integer id, `new:<token>` for a row
   created earlier in the set, or none for a `section.upsert` that creates. `v` is the row's
   fingerprint from the read: on every update and delete, never on a create or a `new:` row.
-- The 26 ops: `estimate.update`; `item.update`; `section.upsert`, `section.delete`;
+- The 27 ops: `estimate.update`; `item.update`; `section.upsert`, `section.delete`;
   `bid_totals.set`; `element.create`, `element.update`, `element.delete`,
   `element.set_quantity`; `activity.create`, `activity.update`, `activity.delete`,
   `activity.move`, `activity.set_links`, `activity.set_spread`, `activity.set_crew`;
   `step.add`, `step.update`, `step.delete`, `step.move`; `resource.create`,
-  `resource.update`, `resource.delete`, `resource.move`; `crew.update_members`,
-  `crew.fork`.
+  `resource.update`, `resource.delete`, `resource.move`; `crew.update`,
+  `crew.update_members`, `crew.fork`.
 - One transaction: any refusal refuses the whole set (the op index and why); a conflict
   lists every row whose `v` moved. The dry run is the default and rolls back; its totals are
   what the apply produces when nothing changes in between. At most 5,000 ops. A repeat of an

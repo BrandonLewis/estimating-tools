@@ -1,5 +1,5 @@
 {
- "bidmanager_commit": "9fa5610e38d7bda70d4be317ab5fb790b02d106f",
+ "bidmanager_commit": "d60b5c0d6ebce655be396538bdb0c9bf742ba46a",
  "fingerprints": {
   "activity": "activity_v",
   "crew": "crew_v",
@@ -55,6 +55,11 @@
    "needs_v": true
   },
   "crew.fork": {
+   "creates": false,
+   "kind": "crew",
+   "needs_v": true
+  },
+  "crew.update": {
    "creates": false,
    "kind": "crew",
    "needs_v": true
@@ -273,6 +278,10 @@
    "members",
    "name"
   ],
+  "crew.update": [
+   "crew_factor",
+   "hours_per_shift"
+  ],
   "element.create": [
    "element_type",
    "ifc_global_id",
@@ -292,8 +301,11 @@
    "structure_id"
   ],
   "estimate.update": [
+   "default_work_rule_id",
    "markup_amount",
-   "markup_percentage"
+   "markup_percentage",
+   "shift_hours",
+   "shifts_per_week"
   ],
   "item.update": [
    "bid_unit_price_override",
@@ -307,6 +319,7 @@
    "activity_code_id",
    "burden_percentage",
    "component_type",
+   "crew_member_id",
    "description",
    "equipment_rate_id",
    "includes_burden",
@@ -332,6 +345,7 @@
    "activity_code_id",
    "burden_percentage",
    "component_type",
+   "crew_member_id",
    "description",
    "equipment_rate_id",
    "includes_burden",

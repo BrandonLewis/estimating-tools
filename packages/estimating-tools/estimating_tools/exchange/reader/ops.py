@@ -14,7 +14,11 @@ Order (spec §3): estimate, items, element quantities; activity moves
 under it once it sits there), creates (parent before child), updates; step adds, updates;
 resource creates, updates; crew rosters, then each copied activity's crew
 (after the rosters, so a library crew this set copies maps to its copy);
-then deletes -- resources, steps, activities (deepest first).
+then deletes -- resources, steps -- the lines cut to another activity
+(``resource.move``, contract 1.3: after the line deletes, so each one's
+``position`` counts only the lines left; ``place``), then the activity
+deletes (deepest first). A step cut to another activity (``step.move``) goes
+out among the step adds, in sheet order, since both put the step last.
 """
 from __future__ import annotations
 
@@ -30,7 +34,7 @@ from estimating_tools.exchange.reader.scan import norm_id
 GROUPS = ("estimate.update", "item.update", "element.set_quantity", "activity.move",
           "activity.create", "activity.update", "step.add", "step.update",
           "resource.create", "resource.update", "crew.update_members", "activity.set_crew",
-          "resource.delete", "step.delete", "activity.delete")
+          "resource.delete", "step.delete", "resource.move", "activity.delete")
 
 #: An existing sibling renumbered so a created row keeps its place (#458).
 RENUMBERED = ("{what} is renumbered (sort order {before} -> {after}) so a new row above keeps "
@@ -54,9 +58,13 @@ def _json(value):
 
 
 class _Builder:
-    def __init__(self, book, problems, placement=None):
+    def __init__(self, book, problems, placement=None, moving=()):
         self.book, self.problems = book, problems
         self.place = placement or P.Placement()
+        #: ``id()`` of each cut NewResource sent as ``resource.move``.
+        self.moving = set(moving)
+        #: ``(kind, id)`` of each row a move op sends: never also deleted.
+        self.moved = set()
         self.groups = {g: [] for g in GROUPS}
         self.notes = []
         self.tokens = {"s": 0, "r": 0}
@@ -68,12 +76,12 @@ class _Builder:
     def tab(self, sheet):
         return self.book.tab(sheet)
 
-    def add(self, op, ref, fields, *, v=None, rows=(), summary=()):
+    def add(self, op, ref, fields, *, v=None, rows=(), summary=(), group=None):
         entry = {"op": op, "ref": ref}
         if v is not None:
             entry["v"] = v
         entry["fields"] = {k: _json(x) for k, x in fields.items()}
-        self.groups[op].append((entry, list(rows), list(summary)))
+        self.groups[group or op].append((entry, list(rows), list(summary)))
 
     def problem(self, line, message, column=None):
         self.problems.add(self.tab(line.sheet), line.row, column, message)
@@ -391,8 +399,36 @@ def _step_code(b, new, fields, name, tab):
                              "-- set it in BidSheet.ai after the apply"))
 
 
+def _step_move(b, new) -> bool:
+    """A cut step as ``step.move`` (contract 1.3), plus a ``step.update`` of
+    whatever the sheet changed on it; False when it is sent as an add and a
+    delete instead (an older read, or a move BidSheet.ai would refuse)."""
+    line, step = new.line, new.source
+    tab = b.tab(line.sheet)
+    owner = b.book.index.step_owner[step.id]
+    if not P.supported(b.book):
+        return False
+    why = P.step_why_not(b.book, step, new.occ)
+    if why is not None:
+        b.notes.append(event(tab, line.row, P.FALLBACK.format(
+            what=f"step {step.name!r}, cut from activity {owner.id},", kind="step", why=why)))
+        return False
+    changes = F.diff(b.book, line, "STEP", step, b.problems)
+    b.add("step.move", step.id, {"activity_id": new.occ.ref}, v=step.v, rows=[(tab, line.row)],
+          summary=[event(tab, line.row, f"step {step.name!r} moves here from activity "
+                                        f"{owner.id} (its id kept)")], group="step.add")
+    if changes:
+        b.add("step.update", step.id, {k: a for k, (_x, a) in changes.items()}, v=step.v,
+              rows=[(tab, line.row)],
+              summary=_changes_summary(b, line, f"step {step.name!r}", changes))
+    b.moved.add(("step", step.id))
+    return True
+
+
 def _steps(b, ch):
     for new in ch.new_steps:
+        if new.how == "cut" and _step_move(b, new):
+            continue
         line = new.line
         tab = b.tab(line.sheet)
         read = F.read_line(b.book, line, "STEP")
@@ -519,9 +555,41 @@ def _resource_create(b, new):
           summary=[event(tab, line.row, what)])
 
 
+def _resource_moves(b, ch):
+    """Each cut line sent as ``resource.move`` (contract 1.3) at its
+    ``position`` (``place.positions``), after a ``resource.update`` of
+    whatever the sheet changed on it; the rest of the cut lines are creates
+    (``_resource_create``), with a note when only BidSheet.ai's refusal made
+    them so."""
+    for new, at in P.positions(b.book, ch, b.place, b.moving):
+        line, res = new.line, new.source
+        tab = b.tab(line.sheet)
+        changes = F.diff(b.book, line, "RESOURCE", res, b.problems)
+        if changes:
+            b.add("resource.update", res.id, {k: a for k, (_x, a) in changes.items()},
+                  v=res.v, rows=[(tab, line.row)],
+                  summary=_changes_summary(b, line, f"{res.name!r}", changes))
+        b.add("resource.move", res.id, {"activity_id": new.occ.ref, "position": at}, v=res.v,
+              rows=[(tab, line.row)],
+              summary=[event(tab, line.row, f"line {res.name!r} moves here from activity "
+                                            f"{res.activity_id} (its id"
+                                            + (" and rate link" if res.rate_link else "")
+                                            + " kept)")])
+        b.moved.add(("resource", res.id))
+
+
 def _resources(b, ch):
+    supported = P.supported(b.book)
     for new in ch.new_resources:
+        if id(new) in b.moving:
+            continue
+        if new.how == "cut" and supported:
+            why = P.line_why_not(b.book, new.source)
+            b.notes.append(event(b.tab(new.line.sheet), new.line.row, P.FALLBACK.format(
+                what=f"line {new.source.name!r}, cut from activity {new.source.activity_id},",
+                kind="line", why=why)))
         _resource_create(b, new)
+    _resource_moves(b, ch)
     for line, res in ch.resources:
         changes = F.diff(b.book, line, "RESOURCE", res, b.problems)
         if res.managed_by:
@@ -677,10 +745,14 @@ def _deletes(b, ch):
         return b.tab(ch.sheet_for(item_id))
 
     for res in ch.deleted_resources:
+        if ("resource", res.id) in b.moved:
+            continue
         tab = tab_of(m.activity(res.activity_id).item_id)
         b.add("resource.delete", res.id, {}, v=res.v, rows=[(tab, None)],
               summary=[event(tab, None, f"line {res.name!r} (resource {res.id}) deleted")])
     for step, act in ch.deleted_steps:
+        if ("step", step.id) in b.moved:
+            continue
         tab = tab_of(act.item_id)
         b.add("step.delete", step.id, {}, v=step.v, rows=[(tab, None)],
               summary=[event(tab, None, f"step {step.name!r} of activity {act.name!r} "
@@ -699,7 +771,8 @@ def _deletes(b, ch):
 
 
 def build(book, ch, problems) -> ChangeSet:
-    b = _Builder(book, problems, P.placement(book, ch))
+    moving = P.moving_lines(book, ch)
+    b = _Builder(book, problems, P.placement(book, ch, skip=moving), moving)
     _estimate(b, ch)
     _items(b, ch)
     _quantities(b, ch)

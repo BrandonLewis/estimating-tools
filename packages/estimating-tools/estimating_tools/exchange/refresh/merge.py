@@ -223,13 +223,25 @@ class _Plan:
             kind, sep, old = str(k).partition(":")
             if kind == "crew" and sep and old.isdigit():
                 self.crew_copies[int(old)] = made[1]
+        #: Rows the book sends as a move (``step.move``, ``resource.move``,
+        #: contract 1.3): the same row in its new place, by id -> its line.
+        self.moved = {}
+        for kind, news in (("RESOURCE", changes.new_resources), ("STEP", changes.new_steps)):
+            for n in news:
+                if n.how == "cut" and self.moves(kind, n.source.id):
+                    self.moved[(kind, n.source.id)] = n.line
         self.copied = {("RESOURCE", n.source.id) for n in changes.new_resources
-                       if n.source is not None}
-        self.copied |= {("STEP", n.source.id) for n in changes.new_steps if n.source is not None}
+                       if n.source is not None and ("RESOURCE", n.source.id) not in self.moved}
+        self.copied |= {("STEP", n.source.id) for n in changes.new_steps
+                        if n.source is not None and ("STEP", n.source.id) not in self.moved}
         self.copied |= {("ACTIVITY", n.source.id) for n in changes.new_activities
                         if n.source is not None}
 
     # -- helpers ---------------------------------------------------------
+
+    def moves(self, kind, ident) -> bool:
+        """The book sends a move op for this row."""
+        return any(op["op"].endswith(".move") for _i, op in self.ops.get((kind, ident), ()))
 
     def structural(self, text):
         self.m.structural.append(f"{text} -- {REBUILD_HINT}")
@@ -604,7 +616,10 @@ class _Plan:
                 if not self.by_apply(kind, ident):
                     self.structural(f"{label} moved to another activity in BidSheet.ai")
                 continue
-            line = lines.get(ident)
+            # A row the book moved (a move op) is compared where it now sits:
+            # it is the same row, so a server change to it is one the book's
+            # ops would send back.
+            line = lines.get(ident) or self.moved.get((kind, ident))
             if line is not None:
                 self.row(kind, ident, label, [(line, kind)], obj, fobj)
             elif self.deleted_in_book(kind, ident):
