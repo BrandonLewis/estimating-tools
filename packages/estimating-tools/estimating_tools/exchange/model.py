@@ -245,6 +245,10 @@ class Estimate:
     markup_mode: str = "percentage"
     markup_lines: tuple = ()
     bond_percentage: Decimal = Decimal(0)
+    # Contract 1.7 (BidSheet.ai #1699 item 2): the included items'
+    # ``unbalance_amount`` summed, read-only; it should be 0. A read written
+    # before 1.7 has none.
+    unbalance_net: Decimal = Decimal(0)
 
 
 @dataclass(frozen=True)
@@ -269,6 +273,10 @@ class Item:
     scope_note: str
     section_id: int | None
     v: str
+    # Contract 1.7 (BidSheet.ai #1699 item 2): signed dollars added to the
+    # item's bid after markup and before bond, never with an override. It sits
+    # outside ``v``. A read written before 1.7 has none: 0.
+    unbalance_amount: Decimal = Decimal(0)
 
 
 @dataclass(frozen=True)
@@ -526,7 +534,24 @@ def _estimate(doc):
         v=v,
         markup_mode=str(doc.get("markup_mode") or "percentage"),
         markup_lines=tuple(_list(doc.get("markup_lines") or [], f"{where}.markup_lines")),
-        bond_percentage=_dec(doc.get("bond_percentage"), f"{where}.bond_percentage") or Decimal(0))
+        bond_percentage=_bond(doc.get("bond_percentage"), f"{where}.bond_percentage"),
+        unbalance_net=_dec(doc.get("unbalance_net"), f"{where}.unbalance_net") or Decimal(0))
+
+
+#: The bond the contract allows: 0 up to but not including 25 (1.4; BidSheet.ai's
+#: ``estimate_bond_percentage_range`` constraint).
+BOND_LIMIT = Decimal(25)
+
+
+def _bond(value, where) -> Decimal:
+    """``bond_percentage``, 0 when absent. Outside the contract's range it is
+    refused here: at 100 or more the gross-up, ÷ (1 − bond / 100), divides by
+    zero or turns every bid negative."""
+    bond = _dec(value, where) or Decimal(0)
+    if not Decimal(0) <= bond < BOND_LIMIT:
+        raise PayloadError(f"{where}: expected 0 up to but not including {BOND_LIMIT}, "
+                           f"got {value!r}")
+    return bond
 
 
 #: Places BidSheet.ai writes ``bid_factor`` to.
@@ -534,16 +559,21 @@ _FACTOR_PLACES = Decimal("1e-10")
 
 
 def percentage_factor(est) -> Decimal:
-    """The bid factor ``markup_percentage`` and ``markup_amount`` give over the
-    stored totals, as the contract's percentage mode states it, with no bond."""
+    """The bid factor ``markup_percentage``, ``markup_amount`` and
+    ``bond_percentage`` give over the stored totals, as the contract's
+    percentage mode states it: (base + markup) / cost, or 1 with no cost,
+    then grossed up for bond, ÷ (1 − ``bond_percentage`` / 100), as
+    BidSheet.ai's single-rate pricing does (its ``_gross_up``), the no-cost
+    1 included."""
     from decimal import ROUND_HALF_UP
     cost = est.total_estimated_cost
     base = cost + est.indirect_cost
     markup = (base * est.markup_percentage / 100 + est.markup_amount).quantize(
         Decimal("0.01"), rounding=ROUND_HALF_UP)
-    if cost <= 0:
-        return Decimal(1)
-    return ((base + markup) / cost).quantize(_FACTOR_PLACES, rounding=ROUND_HALF_UP)
+    factor = Decimal(1) if cost <= 0 else (base + markup) / cost
+    if est.bond_percentage:
+        factor = factor / (1 - est.bond_percentage / 100)
+    return factor.quantize(_FACTOR_PLACES, rounding=ROUND_HALF_UP)
 
 
 def markup_unpriceable(est) -> str | None:
@@ -551,30 +581,28 @@ def markup_unpriceable(est) -> str | None:
     ``markup_amount`` would misprice this estimate, or None (#500).
 
     A 1.4 read says so: ``markup_mode`` other than ``percentage`` (markup lines,
-    BidSheet.ai #1794) or a ``bond_percentage`` above 0. A read written before
-    1.4 does not, so when its stored totals are current (``bid_factor`` equals
-    ``live_bid_factor``) a ``bid_factor`` the percentage and amount do not give
-    is taken as the same thing. Stale totals are left to the book's checks, as
-    before."""
+    BidSheet.ai #1794). A bond is priced (``percentage_factor``). A read written
+    before 1.4 says neither, so when its stored totals are current
+    (``bid_factor`` equals ``live_bid_factor``) a ``bid_factor`` the percentage
+    and amount do not give is taken as lines or a bond it cannot see. Stale
+    totals are left to the book's checks, as before."""
     if est.markup_mode != "percentage":
         return (f"the estimate marks up by {est.markup_mode} (markup_mode "
                 f"{est.markup_mode!r}, {len(est.markup_lines)} markup line(s))")
-    if est.bond_percentage:
-        return f"the estimate carries a {est.bond_percentage}% bond (bond_percentage)"
     if est.bid_factor == est.live_bid_factor:
         expected = percentage_factor(est)
         if abs(est.bid_factor - expected) > _FACTOR_PLACES:
             return (f"BidSheet.ai prices it at a bid factor of {est.bid_factor}, but its "
-                    f"markup percentage and amount give {expected}: it most likely marks up "
-                    "by lines or carries a bond, which this read (contract "
+                    f"markup percentage, amount and bond give {expected}: it most likely "
+                    "marks up by lines or carries a bond, which this read (contract "
                     "before 1.4) does not say")
     return None
 
 
 #: How a surface that cannot price an estimate's markup says so.
 MARKUP_UNPRICEABLE = ("{why}. This workbook prices markup from the estimate's markup "
-                      "percentage and amount only, so it would show every bid price too low "
-                      "(estimating-plugin #500). Price this estimate in BidSheet.ai.")
+                      "percentage, amount and bond only, so it would show every bid price "
+                      "wrong (estimating-plugin #500). Price this estimate in BidSheet.ai.")
 
 
 def _item(row, n):
@@ -597,7 +625,8 @@ def _item(row, n):
         bid_unit_price=d("bid_unit_price"), bid_unit_price_override=d("bid_unit_price_override"),
         bid_total=d("bid_total"), scope=_req(row, "scope", where),
         scope_note=row.get("scope_note") or "",
-        section_id=_id(row.get("section_id"), f"{where}.section_id", nullable=True), v=v)
+        section_id=_id(row.get("section_id"), f"{where}.section_id", nullable=True), v=v,
+        unbalance_amount=d("unbalance_amount") or Decimal(0))
 
 
 def _element(row, n):

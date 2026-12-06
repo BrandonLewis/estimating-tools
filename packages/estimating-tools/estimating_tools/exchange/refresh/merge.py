@@ -223,13 +223,25 @@ class _Plan:
             kind, sep, old = str(k).partition(":")
             if kind == "crew" and sep and old.isdigit():
                 self.crew_copies[int(old)] = made[1]
+        #: Rows the book sends as a move (``step.move``, ``resource.move``,
+        #: contract 1.3): the same row in its new place, by id -> its line.
+        self.moved = {}
+        for kind, news in (("RESOURCE", changes.new_resources), ("STEP", changes.new_steps)):
+            for n in news:
+                if n.how == "cut" and self.moves(kind, n.source.id):
+                    self.moved[(kind, n.source.id)] = n.line
         self.copied = {("RESOURCE", n.source.id) for n in changes.new_resources
-                       if n.source is not None}
-        self.copied |= {("STEP", n.source.id) for n in changes.new_steps if n.source is not None}
+                       if n.source is not None and ("RESOURCE", n.source.id) not in self.moved}
+        self.copied |= {("STEP", n.source.id) for n in changes.new_steps
+                        if n.source is not None and ("STEP", n.source.id) not in self.moved}
         self.copied |= {("ACTIVITY", n.source.id) for n in changes.new_activities
                         if n.source is not None}
 
     # -- helpers ---------------------------------------------------------
+
+    def moves(self, kind, ident) -> bool:
+        """The book sends a move op for this row."""
+        return any(op["op"].endswith(".move") for _i, op in self.ops.get((kind, ident), ()))
 
     def structural(self, text):
         self.m.structural.append(f"{text} -- {REBUILD_HINT}")
@@ -303,6 +315,15 @@ class _Plan:
         none)."""
         book, m = self.book, self.m
         if self.by_apply(kind, ident):
+            # The apply's own row: its inputs are the apply's, but a
+            # read-only export value (an item's unbalance, outside ``v``) can
+            # have changed in BidSheet.ai beside it. Bring those up to date,
+            # or the patched book reads stale against its new baseline (PR
+            # #525 review). They are never inputs, so nothing typed is lost.
+            for line, letter, name, before, after in self.export_changes(lines, old, new):
+                m.put(line.sheet, line.row, letter, cell_value(after))
+                m.written.append(Written(book.tab(line.sheet), line.row,
+                                         _change(label, name, before, after)))
             return
         op = self.touched.get((kind, ident))
         changed = (getattr(old, "v", None) != getattr(new, "v", None)) if hasattr(old, "v") \
@@ -322,12 +343,7 @@ class _Plan:
                 before, after = getattr(old, inp.base_attr), getattr(new, inp.base_attr)
                 if not F.same(inp, after, before):
                     diffs.append((line, k, inp, before, after))
-        exports = []
-        for line, k in lines:
-            for letter, attr, _label in F.export_values(book, line.sheet, k):
-                before, after = getattr(old, attr), getattr(new, attr)
-                if not F.number_equal(_dec(after), _dec(before)):
-                    exports.append((line, letter, attr, before, after))
+        exports = self.export_changes(lines, old, new)
         links = []
         attr = contract.REF_ATTR.get(kind)
         if attr is not None:
@@ -380,6 +396,17 @@ class _Plan:
                 tag = book.kinds.get(line.sheet, {}).get("kinds", {}).get(k, {}).get("v")
                 if tag:
                     m.put(line.sheet, line.row, tag, new.v)
+
+    def export_changes(self, lines, old, new):
+        """``(line, letter, attr, before, after)`` for each export value on
+        ``lines`` that BidSheet.ai changed between ``old`` and ``new``."""
+        out = []
+        for line, k in lines:
+            for letter, attr, _label in F.export_values(self.book, line.sheet, k):
+                before, after = getattr(old, attr), getattr(new, attr)
+                if not F.number_equal(_dec(after), _dec(before)):
+                    out.append((line, letter, attr, before, after))
+        return out
 
     def gone(self, kind, ident, label, line):
         """A baseline row BidSheet.ai deleted."""
@@ -484,9 +511,12 @@ class _Plan:
                "its row prices it as excluded until a rebuild")
         for item in base.items:
             label = f"item {item.item_number}"
-            if self.by_apply("ITEM", item.id):
-                continue
             new = fresh.item(item.id)
+            if self.by_apply("ITEM", item.id):
+                # Only its read-only export values (``row``'s apply branch).
+                if new is not None:
+                    self.row("ITEM", item.id, label, self.item_lines(item.id), item, new)
+                continue
             if new is None:
                 self.structural(f"{label} ({item.description}) was deleted in BidSheet.ai")
                 continue
@@ -502,17 +532,21 @@ class _Plan:
                 self.m.notes.append(f"{label} was excluded in BidSheet.ai; its "
                                     f"{self.book.tab(scoped[0])} scope label reads as built "
                                     "until a rebuild")
-            lines = self.changes.items.get(item.id) or {}
-            # A declaration without a flat (or an activity) sheet has no line
-            # there (#439).
-            pairs = [(lines[k], kind) for k, kind in (("cost", "ITEM"), ("bid", "ITEM_BID"))
-                     if lines.get(k) is not None]
+            pairs = self.item_lines(item.id)
             if pairs:
                 self.row("ITEM", item.id, label, pairs, item, new)
         for item in fresh.items:
             if base.item(item.id) is None:
                 self.structural(f"item {item.item_number} ({item.description}) was added in "
                                 "BidSheet.ai")
+
+    def item_lines(self, item_id):
+        """An item's book rows as ``(line, kind)``: its Cost Report row and
+        its Bid Form row. A declaration without a flat (or an activity)
+        sheet has no line there (#439)."""
+        lines = self.changes.items.get(item_id) or {}
+        return [(lines[k], kind) for k, kind in (("cost", "ITEM"), ("bid", "ITEM_BID"))
+                if lines.get(k) is not None]
 
     def quantities(self):
         lines = {(e.id, q.key): line for line, e, q in self.changes.quantities}
@@ -604,7 +638,10 @@ class _Plan:
                 if not self.by_apply(kind, ident):
                     self.structural(f"{label} moved to another activity in BidSheet.ai")
                 continue
-            line = lines.get(ident)
+            # A row the book moved (a move op) is compared where it now sits:
+            # it is the same row, so a server change to it is one the book's
+            # ops would send back.
+            line = lines.get(ident) or self.moved.get((kind, ident))
             if line is not None:
                 self.row(kind, ident, label, [(line, kind)], obj, fobj)
             elif self.deleted_in_book(kind, ident):

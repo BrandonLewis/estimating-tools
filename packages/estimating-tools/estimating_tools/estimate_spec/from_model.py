@@ -13,6 +13,9 @@ from estimating_tools.estimate_spec.build import literal, sheet_title
 from estimating_tools.exchange import model as M
 
 _TIMED = ("labor", "equipment")
+#: Line units BidSheet.ai reads as a per-day rate (``Component.DAY_RATE_UNITS``,
+#: #1701); any other unit, blank included, is an hourly rate.
+_DAY_RATE_UNITS = frozenset({"DAY", "DAYS", "DY", "DAILY"})
 _COMPONENT_TYPES = {"subcontractor": "subcontract"}
 _ZERO_COSTS = ("labor", "equipment", "material", "subcontract")
 
@@ -47,10 +50,14 @@ def _exchange(**tags) -> dict:
 
 
 def _markup(estimate) -> dict:
+    """The percentage as overhead on every cost type, and the bond as
+    ``bond_pct``, a fraction of the bid: the Bid Form's ``(direct + markup)
+    / (1 - bond_pct)`` is BidSheet.ai's gross-up (#500)."""
     fraction = _num(estimate.markup_percentage / 100)
     return {"overhead": dict.fromkeys(_ZERO_COSTS, fraction),
             "insurance": dict.fromkeys(_ZERO_COSTS, 0),
-            "profit": dict.fromkeys(_ZERO_COSTS, 0), "bond_pct": 0}
+            "profit": dict.fromkeys(_ZERO_COSTS, 0),
+            "bond_pct": _num(estimate.bond_percentage / 100)}
 
 
 def _who(act) -> str:
@@ -70,6 +77,40 @@ def _refuse_unshowable(wb) -> None:
             continue
         raise FromModelError(f"{_who(act)} {why}; fieldbook shows only top-level GENERIC "
                              "activities without steps")
+
+
+def _refuse_untimeable(wb) -> None:
+    """Fieldbook times a line only on a crew row, in hours at an hourly rate.
+    BidSheet.ai prices a material or other line with a ``time_value`` over its
+    time, and an equipment line whose unit is a day rate over days (#1701,
+    #498): neither has a row here that prices it so."""
+    for res in wb.resources:
+        if res.time_value is None or res.component_type in ("labor", "subcontractor"):
+            continue
+        if res.component_type != "equipment":
+            why = f"is a {res.component_type} line with a time_value"
+        elif (res.unit or "").strip().upper() in _DAY_RATE_UNITS:
+            why = f"is a day-rate ({res.unit.strip()}) equipment line with a time_value"
+        else:
+            continue
+        raise FromModelError(
+            f"line {res.id} ({res.name}) {why}; BidSheet.ai prices it over that time and "
+            "fieldbook times only hourly labor and equipment, so it would misprice it. "
+            "Build the HeavyBook workbook instead")
+
+
+def _refuse_overridden(wb) -> None:
+    """Fieldbook's Bid Form prices every item from its cost, markup,
+    unbalance and bond; it has no typed bid price. BidSheet.ai bids an
+    included item with a ``bid_unit_price_override`` at that price, with no
+    bond, so the book would show another price for it (#500 review)."""
+    for item in wb.items:
+        if item.scope != "excluded" and item.bid_unit_price_override is not None:
+            raise FromModelError(
+                f"item {item.item_number} ({item.description}) has a typed bid price "
+                f"(bid_unit_price_override {item.bid_unit_price_override}); BidSheet.ai bids "
+                "it at that price and fieldbook has no typed bid price, so it would "
+                "misprice it. Build the HeavyBook workbook instead")
 
 
 def _shift_hours(wb) -> int | float:
@@ -221,6 +262,8 @@ def from_model(payload: dict) -> dict:
     if why:
         raise FromModelError(M.MARKUP_UNPRICEABLE.format(why=why))
     _refuse_unshowable(wb)
+    _refuse_untimeable(wb)
+    _refuse_overridden(wb)
     shift_hours = _shift_hours(wb)
 
     by_activity: dict[int, list] = {}
@@ -255,12 +298,18 @@ def from_model(payload: dict) -> dict:
             if lines:
                 task["lines"] = lines
             tasks.append(task)
-        items.append({"recipe": "lump_sum", "sheet": sheet, "item_no": item.item_number,
-                      "description": _text(item.description), "qty": _amount(item.quantity),
-                      "uom": item.unit, "exchange": _exchange(id=item.id, v=item.v),
-                      "server_cost": _amount(sum((a.cost for a in wb.roots(item.id)),
-                                                 Decimal(0))),
-                      "labor": tasks})
+        row = {"recipe": "lump_sum", "sheet": sheet, "item_no": item.item_number,
+               "description": _text(item.description), "qty": _amount(item.quantity),
+               "uom": item.unit, "exchange": _exchange(id=item.id, v=item.v),
+               "server_cost": _amount(sum((a.cost for a in wb.roots(item.id)), Decimal(0))),
+               "labor": tasks}
+        if item.unbalance_amount and item.scope != "excluded":
+            # An excluded item's unbalance is not in BidSheet.ai's price or
+            # its net (PR #525 review).
+            # Contract 1.7: the Bid Form's (direct + markup + unbalance) /
+            # (1 - bond_pct) is BidSheet.ai's order, unbalance before bond.
+            row["unbalance"] = _num(item.unbalance_amount)
+        items.append(row)
 
     config = {"project": _text(est.project_title or est.name), "shift_hours": shift_hours,
               "markup": _markup(est), "rate_table": rate_rows}

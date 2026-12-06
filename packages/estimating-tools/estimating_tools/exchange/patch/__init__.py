@@ -38,7 +38,9 @@ take (a collision, or a structural change such as an activity's crew) is
 never written, since a copy could read back clean while its formulas price
 the old structure: the book goes stale. What the pack reports the book
 shows as of export and BidSheet.ai changed (``Pack.refresh_extras``'
-structural lines) is a note, and the baseline is still replaced; its names
+structural lines) is a note, and the baseline is still replaced -- except a
+line it marks ``blocking`` (what its formulas would price wrong), which
+leaves the baseline and stamps the book stale like a collision; the names
 (``stale``) go into the stamp's ``stale`` list, so every later patch and
 refresh keeps reporting it until the book is rebuilt. When any cell outside the stamp sheet is written, the
 book also asks Excel to recalculate on open. Nothing else is touched.
@@ -152,8 +154,13 @@ def patch(book: Path, change_set, result: ApplyResult, payload: dict, *,
     out = {tab: dict(refs) for tab, refs in identity.items()}
     for tab, refs in extras.cells.items():
         out.setdefault(tab, {}).update(refs)
-    notes = list(extras.notes) + list(extras.structural)
-    if not merge.clean:
+    notes = list(extras.notes) + [s for s in extras.structural if s not in extras.blocking]
+    if extras.blocking:
+        # The pack's formulas would misprice the new baseline (a markup, bond
+        # or unbalance they cannot take): adopting it would read back clean
+        # while showing wrong prices, so the book goes stale instead.
+        why = list(extras.blocking)
+    elif not merge.clean:
         # Other users changed what this book cannot take in place (an
         # activity's crew, an item added): a copy can read back clean while
         # its formulas still price the old structure, so it is not tried.

@@ -43,18 +43,18 @@ silent misprice (contract rule 14).
 ## The exchange contract, in one screen
 
 The full contract is `docs/estimate-exchange-contract.md` in the estimating-tools repo
-(contract 1.5); where this summary is shorter or differs, the full contract governs.
+(contract 1.7); where this summary is shorter or differs, the full contract governs.
 
 - An op is `{op, ref, v, fields}`. `ref` is the row's integer id, `new:<token>` for a row
   created earlier in the set, or none for a `section.upsert` that creates. `v` is the row's
   fingerprint from the read: on every update and delete, never on a create or a `new:` row.
-- The 26 ops: `estimate.update`; `item.update`; `section.upsert`, `section.delete`;
+- The 27 ops: `estimate.update`; `item.update`; `section.upsert`, `section.delete`;
   `bid_totals.set`; `element.create`, `element.update`, `element.delete`,
   `element.set_quantity`; `activity.create`, `activity.update`, `activity.delete`,
   `activity.move`, `activity.set_links`, `activity.set_spread`, `activity.set_crew`;
   `step.add`, `step.update`, `step.delete`, `step.move`; `resource.create`,
-  `resource.update`, `resource.delete`, `resource.move`; `crew.update_members`,
-  `crew.fork`.
+  `resource.update`, `resource.delete`, `resource.move`; `crew.update`,
+  `crew.update_members`, `crew.fork`.
 - One transaction: any refusal refuses the whole set (the op index and why); a conflict
   lists every row whose `v` moved. The dry run is the default and rolls back; its totals are
   what the apply produces when nothing changes in between. At most 5,000 ops. A repeat of an
@@ -87,8 +87,13 @@ The rules every surface honours:
 8. A delete's cascade is BidSheet.ai's and is shown before applying.
 9. The proof of price is the dry run's totals, shown before the apply.
    Since 1.4 an estimate can mark up by lines (`markup_mode`) and carry a bond
-   (`bond_percentage`); HeavyBook and fieldbook refuse to build or refresh either until
-   they price them (#500).
+   (`bond_percentage`). HeavyBook and fieldbook price the bond, but refuse to build or
+   refresh an estimate that marks up by lines (#500). A HeavyBook book built before its
+   Bid Form had a Bond % row refuses a refresh that brings a bond in: build it again.
+   Since 1.7 an item can carry an unbalance (`unbalance_amount`), added before bond. Both
+   books price it and show it read-only (HeavyBook's Bid Form column Y): an edit there
+   refuses the read, so change it in BidSheet.ai. A HeavyBook book built before that column
+   refuses a refresh that brings one in: build it again.
 10. A surface that cannot tell a user's edit from a server change does not guess.
 11. A copied line keeps its rate link only while every input the book binds, bar its
     quantity, equals its source's.

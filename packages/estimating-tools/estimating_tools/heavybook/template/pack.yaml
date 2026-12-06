@@ -335,6 +335,7 @@ sheets:
       G: Price override
       H: Bid unit price
       I: Bid total
+      Y: Unbalance $
     tags:
       kind: J
       id: K
@@ -352,6 +353,7 @@ sheets:
     export_values:
       ITEM_BID:
         D: schedule_quantity
+        Y: unbalance_amount
     formulas:
       ITEM_BID:
       - H
@@ -396,6 +398,8 @@ sheets:
         excluded_cost:
           kind: BID_FIGURE
           formula: true
+        bond_percentage:
+          kind: BID_FIGURE
     regions:
     - at: 13
       rows:

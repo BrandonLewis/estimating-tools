@@ -1,7 +1,7 @@
 """The spec's three scenarios, through the generic reader: a row pasted with
 stale tags into another block is a create; a resource cut into another
-activity is a delete plus a create, and the plan says so; an optional STEPS
-block absent reads clean."""
+activity is a move (contract 1.3; a delete plus a create before it), and the
+plan says so; an optional STEPS block absent reads clean."""
 from __future__ import annotations
 
 from estimating_tools.exchange.reader import read_book
@@ -9,8 +9,8 @@ from estimating_tools.heavybook.columns import CR, CW
 from estimating_tools.heavybook.tests import _readback as H
 
 
-def _book(tmp_path):
-    return H.build_book(H.fixture_doc(), tmp_path / "book.xlsx")
+def _book(tmp_path, doc=None):
+    return H.build_book(doc or H.fixture_doc(), tmp_path / "book.xlsx")
 
 
 def test_a_row_pasted_with_stale_tags_into_another_block_is_a_create(tmp_path):
@@ -28,14 +28,27 @@ def test_a_row_pasted_with_stale_tags_into_another_block_is_a_create(tmp_path):
     assert H.ops_named(cs, "resource.delete") == []        # the original is still under 2
 
 
-def test_a_resource_cut_into_another_activity_is_a_delete_and_a_create(tmp_path):
-    path = _book(tmp_path)
+def _cut_foreman(path):
     wb = H.open_book(path)
     ws = wb[H.CR_TAB]
     src = H.cr_row(ws, "RESOURCE", 3)
     new = H.cut_rows(ws, src, src, H.block_end(ws, 1))
     H.save_book(wb, path)
-    cs = read_book(path)
+    return new, read_book(path)
+
+
+def test_a_resource_cut_into_another_activity_is_a_move(tmp_path):
+    new, cs = _cut_foreman(_book(tmp_path))
+    assert [(op["op"], op["ref"], op["fields"]) for op in cs.ops] == [
+        ("resource.move", 3, {"activity_id": 1, "position": 1})]
+    assert cs.summary == [f"{H.CR_TAB} row {new}: line 'Foreman' moves here from activity 2 "
+                          "(its id kept)"]
+
+
+def test_before_1_3_a_resource_cut_into_another_activity_is_a_delete_and_a_create(tmp_path):
+    doc = H.fixture_doc()
+    doc["contract_version"] = "1.2"
+    new, cs = _cut_foreman(_book(tmp_path, doc))
     assert [op["op"] for op in cs.ops] == ["resource.create", "resource.delete"]
     assert cs.ops[0]["fields"]["activity_id"] == 1 and cs.ops[1]["ref"] == 3
     # The plan says so: the create names its source activity, the delete its row.

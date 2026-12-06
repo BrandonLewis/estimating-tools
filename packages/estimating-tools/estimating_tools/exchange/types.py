@@ -233,12 +233,18 @@ class RefreshExtras:
     the names of what the book shows as of export that the structural lines
     are about (``exchange.stamp``'s ``stale``) -- a patch that takes the new
     baseline anyway stamps them, so later reads keep reporting them until a
-    rebuild; a pack reports the stamp's own names again (``stamp.stale_of``)."""
+    rebuild; a pack reports the stamp's own names again (``stamp.stale_of``).
+    ``blocking``: structural lines about what the book *prices* wrong against
+    the new baseline (a markup, bond or unbalance its formulas cannot take),
+    not just shows as of export. A refresh refuses them as any structural
+    line; a patch does not adopt that baseline either, and stamps the applied
+    book stale until it is rebuilt. Each also appears in ``structural``."""
     cells: dict = field(default_factory=dict)
     structural: list = field(default_factory=list)
     notes: list = field(default_factory=list)
     recalc: bool = False
     stale: tuple = ()
+    blocking: list = field(default_factory=list)
 
 
 @dataclass(frozen=True)

@@ -81,7 +81,7 @@ def _version(text: str) -> tuple:
 
 def test_the_server_tables_hold_the_catalogue_the_document_describes():
     t = _tables()
-    assert len(t["ops"]) == 26
+    assert len(t["ops"]) == 27
     assert t["max_ops"] == 5000
     assert re.fullmatch(r"[0-9a-f]{40}", t["bidmanager_commit"])
 

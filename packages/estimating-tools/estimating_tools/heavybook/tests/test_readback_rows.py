@@ -390,8 +390,21 @@ def test_an_allocation_posted_resource_cut_is_refused(tmp_path):
 
 # -- cuts and moves --------------------------------------------------------------
 
-def test_a_resource_cut_into_another_activity(tmp_path):
+def test_a_resource_cut_into_another_activity_moves(tmp_path):
     path = _book(tmp_path)
+
+    def cut(ws):
+        r = H.cr_row(ws, "RESOURCE", 7)
+        H.cut_rows(ws, r, r, H.block_end(ws, 1))
+    _edit(path, cut)
+    cs = H.read(path)
+    assert cs.ops == [{"op": "resource.move", "ref": 7, "v": "bab71daf430b3e97",
+                       "fields": {"activity_id": 1, "position": 1}}]
+    assert cs.notes == []
+
+
+def test_before_1_3_a_resource_cut_into_another_activity_is_a_create_and_a_delete(tmp_path):
+    path = _book(tmp_path, _before_moves(H.fixture_doc()))
 
     def cut(ws):
         r = H.cr_row(ws, "RESOURCE", 7)
@@ -609,8 +622,15 @@ def test_a_child_moved_with_its_parent_keeps_its_multiplier(tmp_path):
     assert not any("multiplied" in n for n in H.read(path).notes)
 
 
-def test_a_step_cut_into_another_stepped_activity(tmp_path):
-    doc = _second_step(H.fixture_doc())
+def _before_moves(doc):
+    """``doc`` as a read older than contract 1.3, which has no move ops: a
+    cut is a create and a delete (#495)."""
+    doc["contract_version"] = "1.2"
+    return doc
+
+
+def _step_cut_to_pour(tmp_path, doc, duration=None):
+    doc = _second_step(doc)
     act5 = next(a for a in doc["activities"] if a["id"] == 5)
     act5["steps"] = [{"id": 2, "name": "Cure", "duration": "2", "duration_unit": "DAYS",
                       "sort_order": 0, "activity_code_id": None, "notes": "",
@@ -619,13 +639,37 @@ def test_a_step_cut_into_another_stepped_activity(tmp_path):
 
     def cut(ws):
         r = H.cr_row(ws, "STEP", 1)
+        if duration is not None:
+            ws[f"{CR.QTY}{r}"] = duration
         H.cut_rows(ws, r, r, H.cr_row(ws, "START", parent=5))
     _edit(path, cut)
-    cs = H.read(path)
+    return H.read(path)
+
+
+def test_a_step_cut_into_another_stepped_activity_moves_keeping_its_id(tmp_path):
+    cs = _step_cut_to_pour(tmp_path, H.fixture_doc())
+    step = next(st for a in H.fixture_doc()["activities"] for st in a.get("steps") or ()
+                if st["id"] == 1)
+    assert cs.ops == [{"op": "step.move", "ref": 1, "v": step["v"],
+                       "fields": {"activity_id": 5}}]
+    assert any("moves here from activity 4 (its id kept)" in line for line in cs.summary)
+
+
+def test_before_1_3_a_step_cut_into_another_activity_is_an_add_and_a_delete(tmp_path):
+    cs = _step_cut_to_pour(tmp_path, _before_moves(H.fixture_doc()))
     assert [(op["op"], op["ref"]) for op in cs.ops] == [("step.add", "new:s1"),
                                                          ("step.delete", 1)]
     assert cs.ops[0]["fields"]["activity_id"] == 5
     assert any("moves here from activity 4" in line for line in cs.summary)
+    assert not any("new id" in n for n in cs.notes)
+
+
+def test_an_edited_cut_step_moves_then_updates_with_the_same_v(tmp_path):
+    cs = _step_cut_to_pour(tmp_path, H.fixture_doc(), duration=9)
+    (move, update) = cs.ops
+    assert (move["op"], update["op"]) == ("step.move", "step.update")
+    assert move["ref"] == update["ref"] == 1 and move["v"] == update["v"]
+    assert update["fields"] == {"duration": "9"}
 
 
 # -- review round 2 --------------------------------------------------------------
@@ -721,8 +765,17 @@ def _cut_step_1_to_pour(ws):
     H.cut_rows(ws, r, r, H.cr_row(ws, "START", parent=5))
 
 
-def test_a_cut_step_keeps_its_code_under_the_same_activity_code(tmp_path):
+def test_a_cut_step_under_the_same_activity_code_moves_with_its_code(tmp_path):
     path = _book(tmp_path, _coded_doc(11))
+    _edit(path, _cut_step_1_to_pour)
+    cs = H.read(path)
+    assert [(op["op"], op["ref"], op["fields"]) for op in cs.ops] == [
+        ("step.move", 1, {"activity_id": 5})]
+    assert not any("cost code" in n for n in cs.notes)
+
+
+def test_before_1_3_a_cut_step_keeps_its_code_under_the_same_activity_code(tmp_path):
+    path = _book(tmp_path, _before_moves(_coded_doc(11)))
     _edit(path, _cut_step_1_to_pour)
     cs = H.read(path)
     assert cs.ops[0]["op"] == "step.add" and cs.ops[0]["fields"]["activity_code_id"] == 21
@@ -736,6 +789,9 @@ def test_a_cut_step_drops_a_code_the_new_activity_cannot_offer(tmp_path, dest_co
     cs = H.read(path)
     assert cs.ops[0]["op"] == "step.add" and "activity_code_id" not in cs.ops[0]["fields"]
     assert any("'Set out'" in n and "cost code" in n for n in cs.notes)
+    # BidSheet.ai would refuse the move, so it is an add and a delete, and says so.
+    assert ("step.delete", 1) in [(op["op"], op["ref"]) for op in cs.ops]
+    assert any("'Set out'" in n and "new id" in n and "not offered" in n for n in cs.notes)
 
 
 def test_a_copied_stepped_activity_keeps_its_steps_codes(tmp_path):
@@ -757,8 +813,26 @@ def _described(doc):
     return doc
 
 
-def test_a_linked_resource_cut_keeps_its_link_cost_and_unpriced_fields(tmp_path):
-    path = _book(tmp_path, _described(H.linked_doc()))
+def test_a_linked_resource_cut_moves_keeping_its_id_and_link(tmp_path):
+    doc = _described(H.linked_doc())
+    path = _book(tmp_path, doc)
+
+    def cut(ws):
+        r = H.cr_row(ws, "RESOURCE", 1)
+        H.cut_rows(ws, r, r, H.block_end(ws, 5))
+    _edit(path, cut)
+    cs = H.read(path)
+    v = next(r["v"] for r in doc["resources"] if r["id"] == 1)
+    # Pour's one top-level line (Concrete) sits above it: position 1.
+    assert cs.ops == [{"op": "resource.move", "ref": 1, "v": v,
+                       "fields": {"activity_id": 5, "position": 1}}]
+    assert cs.summary == [f"{H.CR_TAB} row {H.cr_row(H.open_book(path)[H.CR_TAB], 'RESOURCE', 1)}"
+                          ": line 'CAT 336' moves here from activity 1 (its id and rate link "
+                          "kept)"]
+
+
+def test_before_1_3_a_linked_resource_cut_keeps_its_link_cost_and_unpriced_fields(tmp_path):
+    path = _book(tmp_path, _before_moves(_described(H.linked_doc())))
 
     def cut(ws):
         r = H.cr_row(ws, "RESOURCE", 1)
@@ -825,11 +899,14 @@ def test_a_resource_cut_into_a_copied_activity_is_a_cut(tmp_path):
         H.cut_rows(ws, r, r, H.cr_row(ws, "END", parent=5, start=last + 1))
     _edit(path, edit)
     cs = H.read(path)
-    cut = next(op for op in cs.ops if op["op"] == "resource.create"
-               and op["fields"]["name"] == "CAT 336")
-    assert cut["fields"]["activity_id"] == "new:a1"
-    assert cut["fields"]["description"] == "Long reach"
-    assert ("resource.delete", 1) in [(op["op"], op["ref"]) for op in cs.ops]
+    move = next(op for op in cs.ops if op["op"] == "resource.move")
+    assert (move["ref"], move["fields"]) == (1, {"activity_id": "new:a1", "position": 1})
+    names = [op["op"] for op in cs.ops]
+    # The copy is created before the line moves into it; nothing is deleted.
+    assert names.index("activity.create") < names.index("resource.move")
+    assert not any(op["op"] == "resource.delete" for op in cs.ops)
+    assert not any(op["op"] == "resource.create" and op["fields"]["name"] == "CAT 336"
+                   for op in cs.ops)
     assert any("moves here from activity 1" in line for line in cs.summary)
 
 
@@ -1048,3 +1125,38 @@ def test_a_star_step_over_a_mapping_is_a_path_typo():
     with pytest.raises(TypeError, match="list"):
         H._parents({"estimate": {"crews": []}}, ["estimate", "*"])
     assert H._parents({"crews": [{"a": 1}, {"a": 2}]}, ["crews", "*"]) == [{"a": 1}, {"a": 2}]
+
+
+def test_a_cut_line_with_a_line_under_it_is_a_create_and_a_delete_and_says_why(tmp_path):
+    """BidSheet.ai moves only a top-level line with no lines under it (#495)."""
+    doc = H.fixture_doc()
+    concrete = next(r for r in doc["resources"] if r["id"] == 7)
+    doc["resources"].append({**concrete, "id": 70, "name": "Pump", "parent_component_id": 7,
+                             "sort_order": 1, "v": "7070707070707070"})
+    path = _book(tmp_path, doc)
+
+    def cut(ws):
+        r = H.cr_row(ws, "RESOURCE", 7)
+        H.cut_rows(ws, r, r, H.block_end(ws, 1))
+    _edit(path, cut)
+    cs = H.read(path)
+    assert [(op["op"], op["ref"]) for op in cs.ops] == [("resource.create", "new:r1"),
+                                                         ("resource.delete", 7)]
+    assert any("'Concrete'" in n and "new id" in n and "other lines sit under it" in n
+               for n in cs.notes)
+
+
+def test_an_edited_cut_line_updates_then_moves_with_the_same_v(tmp_path):
+    path = _book(tmp_path)
+
+    def cut(ws):
+        r = H.cr_row(ws, "RESOURCE", 7)
+        ws[f"{CR.QTY}{r}"] = 3
+        H.cut_rows(ws, r, r, H.block_end(ws, 1))
+    _edit(path, cut)
+    cs = H.read(path)
+    (update, move) = cs.ops
+    assert (update["op"], update["ref"], update["fields"]) == ("resource.update", 7,
+                                                               {"quantity": "3"})
+    assert (move["op"], move["ref"]) == ("resource.move", 7)
+    assert update["v"] == move["v"] == "bab71daf430b3e97"

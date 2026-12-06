@@ -278,7 +278,6 @@ def test_windows_line_endings_leave_no_carriage_return_in_notes():
 
 @pytest.mark.parametrize("edit, says", [
     ({"markup_mode": "lines", "markup_lines": [{"id": 1}]}, "marks up by lines"),
-    ({"bond_percentage": "1.50"}, "1.50% bond"),
     ({"bid_factor": "1.0500000000", "live_bid_factor": "1.0500000000"}, "contract before 1.4"),
 ])
 def test_an_estimate_whose_markup_fieldbook_cannot_price_is_refused(edit, says):
@@ -300,3 +299,111 @@ def test_a_1_4_read_in_percentage_mode_without_bond_builds():
     doc = X.payload()
     doc["estimate"].update(markup_mode="percentage", markup_lines=[], bond_percentage="0.00")
     assert from_model(doc) == X.model_config()
+
+
+@pytest.mark.parametrize("rid,edit", [
+    (34, {"time_value": "2", "time_unit": "DAYS"}),                       # material
+    (34, {"component_type": "other", "time_value": "0"}),                 # other, even at 0
+    (33, {"unit": "DAY"}),                                                # a day-rate excavator
+    (33, {"unit": " daily ", "time_unit": "HOURS", "time_value": "64"}),  # case-blind, trimmed
+], ids=["material", "other", "equipment-day", "equipment-daily"])
+def test_a_line_bidsheet_times_and_fieldbook_cannot_refuses(rid, edit):
+    """BidSheet.ai prices these over their time (#1701, #498); fieldbook times
+    only hourly labor and equipment on its crew rows, so it would misprice them."""
+    doc = X.payload()
+    _resource(doc, rid).update(edit)
+    with pytest.raises(FromModelError, match=rf"line {rid} .*time_value.*HeavyBook"):
+        from_model(doc)
+
+
+def test_a_timed_subcontractor_line_is_still_quantity_times_unit_cost():
+    """A sub's price is never over time, so its time_value changes nothing."""
+    doc = X.payload()
+    _resource(doc, 36).update(time_value="5", time_unit="DAYS")
+    lines = _item_rows(from_model(doc), "2")["labor"][1]["lines"]
+    assert [(ln["exchange"]["id"], ln["qty"], ln["unit_price"]) for ln in lines] == \
+        [(36, 460, 18)]
+
+
+def test_an_hourly_equipment_line_timed_in_hours_is_a_crew_row():
+    doc = X.payload()
+    _resource(doc, 33).update(unit="HR", time_value="64", time_unit="HOURS")
+    crew = _item_rows(from_model(doc), "2")["labor"][0]["crew"]
+    row = next(c for c in crew if c["exchange"]["id"] == 33)
+    assert (row["count"], row["days"], row["exchange"]["time_unit"]) == (1, 64, "HOURS")
+
+
+def test_the_bond_is_the_bid_forms_bond_pct_and_prices_as_bidsheet_does(tmp_path):
+    """BidSheet.ai bids each item at its cost ÷ (1 − bond / 100), here with no
+    markup: item 1, 1,520.00 / 0.985 = 1,543.15; item 2, 52,158.40 / 0.985 /
+    640 LF = 82.74 (#500)."""
+    from estimating_tools.estimate_spec import build as B
+    from estimating_tools.estimate_spec.tests._fieldbook import fieldbook_pack
+    from estimating_tools.estimate_spec.tests._formula_eval import evaluate
+
+    doc = X.payload()
+    doc["estimate"]["bond_percentage"] = "1.50"
+    X.price_markup(doc)
+    cfg = from_model(doc)
+    assert cfg["markup"]["bond_pct"] == 0.015
+    wb = B.generate(cfg, fieldbook_pack(),
+                    exchange=X.identity.Baseline(payload=doc, host=X.HOST,
+                                                 exported_at=X.EXPORTED_AT))
+    ev = evaluate(wb, tmp_path)
+    assert [ev[f"Bid Form!E{r}"] for r in (5, 6)] == pytest.approx([1543.15, 82.74])
+
+
+def test_an_unbalance_is_the_items_unbalance_and_prices_before_bond(tmp_path):
+    """Contract 1.7: BidSheet.ai adds an item's unbalance after markup and
+    before bond. Item 1, (1,520.00 + 100.00) / 0.985 = 1,644.67; item 2,
+    (52,158.40 - 100.00) / 0.985 / 640 LF = 82.58 (#517)."""
+    from estimating_tools.estimate_spec import build as B
+    from estimating_tools.estimate_spec.tests._fieldbook import fieldbook_pack
+    from estimating_tools.estimate_spec.tests._formula_eval import evaluate
+
+    doc = X.payload()
+    doc["estimate"]["bond_percentage"] = "1.50"
+    for item, amount in zip(doc["items"], ("100.00", "-100.00")):
+        item["unbalance_amount"] = amount
+    X.price_markup(doc)
+    cfg = from_model(doc)
+    assert [i.get("unbalance") for i in cfg["items"]] == [100, -100]
+    wb = B.generate(cfg, fieldbook_pack(),
+                    exchange=X.identity.Baseline(payload=doc, host=X.HOST,
+                                                 exported_at=X.EXPORTED_AT))
+    ev = evaluate(wb, tmp_path)
+    assert [ev[f"Bid Form!E{r}"] for r in (5, 6)] == pytest.approx([1644.67, 82.58])
+
+
+def test_no_unbalance_leaves_the_item_without_one():
+    doc = X.payload()
+    for item in doc["items"]:
+        item["unbalance_amount"] = "0.00"
+    assert all("unbalance" not in i for i in from_model(doc)["items"])
+
+
+@pytest.mark.parametrize("bond", ["0.00", "1.50"])
+def test_a_typed_bid_price_is_refused_with_or_without_bond(bond):
+    """BidSheet.ai bids an overridden item at its typed price, with no bond;
+    fieldbook's Bid Form has no typed price, so it would show 1,543.15 for a
+    1,000.00 override at 1.5% (PR #522 review)."""
+    doc = X.payload()
+    doc["estimate"]["bond_percentage"] = bond
+    doc["items"][0]["bid_unit_price_override"] = "1000.00"
+    X.price_markup(doc)
+    with pytest.raises(FromModelError, match=r"item 1 \(Mobilization\) has a typed bid price"):
+        from_model(doc)
+
+
+def test_an_excluded_items_override_is_not_in_the_price():
+    doc = X.payload()
+    doc["items"][0].update(scope="excluded", bid_unit_price_override="1000.00")
+    assert from_model(doc)["items"]
+
+
+def test_an_excluded_items_unbalance_is_not_in_the_price():
+    """BidSheet.ai's price and net leave an excluded item's unbalance out (PR
+    #525 review)."""
+    doc = X.payload()
+    doc["items"][0].update(scope="excluded", unbalance_amount="100.00")
+    assert "unbalance" not in from_model(doc)["items"][0]
