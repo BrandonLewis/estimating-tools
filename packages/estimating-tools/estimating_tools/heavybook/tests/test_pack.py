@@ -235,12 +235,12 @@ def test_build_refusals_are_pack_neutral(tmp_path, doc):
 
 @pytest.mark.parametrize("edit, says", [
     ({"markup_mode": "lines", "markup_lines": [{"id": 1}]}, "marks up by lines"),
-    ({"bond_percentage": "2.00"}, "2.00% bond"),
     ({"bid_factor": "1.2000000000", "live_bid_factor": "1.2000000000"}, "contract before 1.4"),
 ])
 def test_an_estimate_whose_markup_the_bid_form_cannot_price_is_refused(tmp_path, edit, says):
-    """The Bid Form rebuilds the bid factor from the markup percentage and
-    amount, so markup lines or a bond would price every item low (#500)."""
+    """The Bid Form rebuilds the bid factor from the markup percentage, amount
+    and bond, so markup lines would price every item low (#500); a bond is
+    priced (test_bond.py)."""
     from estimating_tools.exchange.types import BuildRefused
     doc = H.fixture_doc()
     doc["estimate"].update(edit)

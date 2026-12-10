@@ -77,7 +77,7 @@ def test_activity_inputs(path):
 def test_unstepped_shifts_are_an_input(path):
     cs = _read_after(path, H.CR_TAB,
                      lambda ws: {f"{CR.SHIFTS}{H.cr_row(ws, 'ACTIVITY', 1)}": 4})
-    assert cs.ops == [{"op": "activity.update", "ref": 1, "v": "e75e9841d0ce53e9",
+    assert cs.ops == [{"op": "activity.update", "ref": 1, "v": "fca6f55fedcb0b09",
                        "fields": {"duration_shifts": "4"}}]
 
 

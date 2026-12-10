@@ -12,7 +12,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from estimating_tools.xlcalc.values import (
     DIV0, MISSING, NA, NUM, REF, VALUE, Err, Unsupported, compare, criterion, is_number,
-    to_bool, to_number, wildcard)
+    to_bool, to_number, to_text, wildcard)
 
 
 #: The last row of a sheet: a whole-column reference reaches it.
@@ -346,6 +346,13 @@ def _istext(args, here):
     return isinstance(scalar(args[0]), str)
 
 
+def _trim(args, here):
+    """Excel's TRIM: the text with no spaces at either end and every run of
+    spaces inside cut to one. Only the space character (32) is trimmed."""
+    text = to_text(scalar(args[0]))
+    return " ".join(part for part in text.split(" ") if part)
+
+
 def _isna(args, here):
     return scalar(args[0]) == NA
 
@@ -396,6 +403,7 @@ FUNCTIONS = {
     "MATCH": (_match, 2, 3), "VLOOKUP": (_vlookup, 3, 4), "ROW": (_row, 0, 1),
     "ISNUMBER": (_isnumber, 1, 1), "ISTEXT": (_istext, 1, 1), "ISNA": (_isna, 1, 1),
     "NA": (_na, 0, 0), "SUMIF": (_sumif, 2, 3), "COUNTIF": (_countif, 2, 2),
+    "TRIM": (_trim, 1, 1),
 }
 
 #: Functions that see an error argument instead of returning it.

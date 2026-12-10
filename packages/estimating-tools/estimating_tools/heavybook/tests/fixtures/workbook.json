@@ -23,7 +23,9 @@
       "estimate_item_id": 1,
       "finish_date": "2026-11-04",
       "geometry": null,
-      "hours_per_shift": "8.0",
+      "hours_per_shift": "10.00",
+      "hours_per_shift_override": null,
+      "hours_per_shift_source": "crew",
       "id": 1,
       "manhours": "90.000000",
       "measured_by": "",
@@ -40,7 +42,7 @@
       },
       "start_date": "2026-11-02",
       "steps": [],
-      "v": "e75e9841d0ce53e9",
+      "v": "fca6f55fedcb0b09",
       "warnings": []
     },
     {
@@ -65,7 +67,9 @@
       "estimate_item_id": 1,
       "finish_date": null,
       "geometry": null,
-      "hours_per_shift": "8.0",
+      "hours_per_shift": "8.00",
+      "hours_per_shift_override": null,
+      "hours_per_shift_source": "estimate",
       "id": 3,
       "manhours": "0",
       "measured_by": "",
@@ -82,7 +86,7 @@
       },
       "start_date": null,
       "steps": [],
-      "v": "3da96ee0204bafcf",
+      "v": "8bce1700b4fc5eb0",
       "warnings": []
     },
     {
@@ -108,6 +112,8 @@
       "finish_date": null,
       "geometry": null,
       "hours_per_shift": "8.0",
+      "hours_per_shift_override": "8.0",
+      "hours_per_shift_source": "activity",
       "id": 2,
       "manhours": "6.000",
       "measured_by": "",
@@ -149,7 +155,9 @@
       "estimate_item_id": 1,
       "finish_date": null,
       "geometry": null,
-      "hours_per_shift": "8.0",
+      "hours_per_shift": "8.00",
+      "hours_per_shift_override": null,
+      "hours_per_shift_source": "estimate",
       "id": 4,
       "manhours": "11.000",
       "measured_by": "",
@@ -177,7 +185,7 @@
           "v": "128bba9d35b48338"
         }
       ],
-      "v": "94f2390d96e48a48",
+      "v": "c79f25350d6012c1",
       "warnings": []
     },
     {
@@ -205,7 +213,9 @@
       "estimate_item_id": 1,
       "finish_date": null,
       "geometry": null,
-      "hours_per_shift": "8.0",
+      "hours_per_shift": "8.00",
+      "hours_per_shift_override": null,
+      "hours_per_shift_source": "estimate",
       "id": 5,
       "manhours": "0",
       "measured_by": "concrete_cy",
@@ -222,7 +232,7 @@
       },
       "start_date": null,
       "steps": [],
-      "v": "927a7aef00122903",
+      "v": "3313f4aff677b7ec",
       "warnings": []
     },
     {
@@ -247,7 +257,9 @@
       "estimate_item_id": 2,
       "finish_date": "2026-11-03",
       "geometry": null,
-      "hours_per_shift": "8.0",
+      "hours_per_shift": "8.00",
+      "hours_per_shift_override": null,
+      "hours_per_shift_source": "crew",
       "id": 6,
       "manhours": "48.000000",
       "measured_by": "",
@@ -264,7 +276,7 @@
       },
       "start_date": "2026-11-02",
       "steps": [],
-      "v": "d99670e1b39c54a4",
+      "v": "5a4fcca5faba2dff",
       "warnings": []
     },
     {
@@ -289,7 +301,9 @@
       "estimate_item_id": 4,
       "finish_date": null,
       "geometry": null,
-      "hours_per_shift": "8.0",
+      "hours_per_shift": "8.00",
+      "hours_per_shift_override": null,
+      "hours_per_shift_source": "estimate",
       "id": 7,
       "manhours": "0",
       "measured_by": "",
@@ -306,7 +320,7 @@
       },
       "start_date": null,
       "steps": [],
-      "v": "9fbd68ff68b2ba28",
+      "v": "551c2f025606860e",
       "warnings": []
     },
     {
@@ -329,7 +343,9 @@
       "estimate_item_id": 5,
       "finish_date": null,
       "geometry": null,
-      "hours_per_shift": "8.0",
+      "hours_per_shift": "8.00",
+      "hours_per_shift_override": null,
+      "hours_per_shift_source": "estimate",
       "id": 8,
       "manhours": "0",
       "measured_by": "",
@@ -346,11 +362,11 @@
       },
       "start_date": null,
       "steps": [],
-      "v": "3a4733f2858ff95c",
+      "v": "9c1ffe8e7f5f9882",
       "warnings": []
     }
   ],
-  "contract_version": "1.5",
+  "contract_version": "1.7",
   "crews": [
     {
       "code": "EX-1",
@@ -360,6 +376,7 @@
       "hourly_rate": "154.0000",
       "hours_per_shift": "10.00",
       "hours_per_shift_differs": false,
+      "hours_per_shift_override": "10.00",
       "id": 1,
       "library_crew_id": null,
       "library_hourly_cost": null,
@@ -374,6 +391,7 @@
           "hourly_rate_override": "50.00",
           "id": 1,
           "labor_rate_id": null,
+          "premium_factor": "1",
           "sort_order": 0
         },
         {
@@ -383,6 +401,7 @@
           "hourly_rate_override": null,
           "id": 2,
           "labor_rate_id": 1,
+          "premium_factor": "1",
           "sort_order": 0
         }
       ],
@@ -400,6 +419,7 @@
       "hourly_rate": "180.0000",
       "hours_per_shift": "8.00",
       "hours_per_shift_differs": false,
+      "hours_per_shift_override": "8.00",
       "id": 2,
       "library_crew_id": 2,
       "library_hourly_cost": "180",
@@ -414,6 +434,7 @@
           "hourly_rate_override": "60.00",
           "id": 3,
           "labor_rate_id": null,
+          "premium_factor": "1",
           "sort_order": 0
         }
       ],
@@ -552,6 +573,11 @@
         "v": "3812dbeb0feded10"
       }
     ],
+    "shift": {
+      "default_work_rule_id": null,
+      "shift_hours": "8.00",
+      "shifts_per_week": 5
+    },
     "status": "draft",
     "takeoff": null,
     "totals": {
@@ -561,6 +587,7 @@
       "markup_total": "2059.50",
       "total_estimated_cost": "18095.00"
     },
+    "unbalance_net": "0.00",
     "v": "ac6cc8eec0e04323"
   },
   "items": [
@@ -589,6 +616,7 @@
       "scope_note": "",
       "section_id": 1,
       "total": "14657.38",
+      "unbalance_amount": "0.00",
       "unit": "CY",
       "unit_price": "1465.74",
       "v": "973354cc8099ae7e"
@@ -618,6 +646,7 @@
       "scope_note": "",
       "section_id": null,
       "total": "500.00",
+      "unbalance_amount": "0.00",
       "unit": "CY",
       "unit_price": "100.00",
       "v": "6f62a4969a672961"
@@ -647,6 +676,7 @@
       "scope_note": "",
       "section_id": 1,
       "total": "3337.63",
+      "unbalance_amount": "0.00",
       "unit": "CY",
       "unit_price": "166.88",
       "v": "973354cc8099ae7e"
@@ -676,6 +706,7 @@
       "scope_note": "",
       "section_id": null,
       "total": "100.00",
+      "unbalance_amount": "0.00",
       "unit": "CY",
       "unit_price": "25.00",
       "v": "7940f1306f4b1b78"
@@ -705,6 +736,7 @@
       "scope_note": "",
       "section_id": null,
       "total": "100.00",
+      "unbalance_amount": "0.00",
       "unit": "CY",
       "unit_price": "100.00",
       "v": "ee87a6fbf9270423"
@@ -717,7 +749,8 @@
         "classification": "OPER",
         "id": 1,
         "rate": "54.00",
-        "unit": "HR"
+        "unit": "HR",
+        "work_rule_id": null
       }
     ],
     "material": [
@@ -736,6 +769,7 @@
       "burden_percentage": null,
       "component_type": "equipment",
       "cost": "5550.00000",
+      "crew_member_id": null,
       "description": "",
       "equipment_rate_id": null,
       "id": 1,
@@ -763,6 +797,7 @@
       "burden_percentage": null,
       "component_type": "material",
       "cost": "10.00000",
+      "crew_member_id": null,
       "description": "",
       "equipment_rate_id": null,
       "id": 4,
@@ -790,6 +825,7 @@
       "burden_percentage": "10.00",
       "component_type": "labor",
       "cost": "1452.000000000000",
+      "crew_member_id": null,
       "description": "",
       "equipment_rate_id": null,
       "id": 2,
@@ -817,6 +853,7 @@
       "burden_percentage": null,
       "component_type": "labor",
       "cost": "165.000000000",
+      "crew_member_id": null,
       "description": "",
       "equipment_rate_id": null,
       "id": 3,
@@ -844,6 +881,7 @@
       "burden_percentage": null,
       "component_type": "labor",
       "cost": "150.00000",
+      "crew_member_id": null,
       "description": "",
       "equipment_rate_id": null,
       "id": 5,
@@ -871,6 +909,7 @@
       "burden_percentage": null,
       "component_type": "labor",
       "cost": "270.00000",
+      "crew_member_id": null,
       "description": "",
       "equipment_rate_id": null,
       "id": 6,
@@ -898,6 +937,7 @@
       "burden_percentage": null,
       "component_type": "material",
       "cost": "1000.01000",
+      "crew_member_id": null,
       "description": "",
       "equipment_rate_id": null,
       "id": 7,
@@ -925,6 +965,7 @@
       "burden_percentage": null,
       "component_type": "subcontractor",
       "cost": "500.00000",
+      "crew_member_id": null,
       "description": "",
       "equipment_rate_id": null,
       "id": 8,
@@ -952,6 +993,7 @@
       "burden_percentage": null,
       "component_type": "material",
       "cost": "100.00000",
+      "crew_member_id": null,
       "description": "",
       "equipment_rate_id": null,
       "id": 9,
@@ -1054,6 +1096,19 @@
       "item_id": 4,
       "manhours": "0",
       "reason": "home"
+    }
+  ],
+  "work_rules": [
+    {
+      "daily_dt_after": "12.00",
+      "daily_ot_after": "8.00",
+      "dt_multiplier": "2.00",
+      "id": 1,
+      "name": "California public works",
+      "ot_multiplier": "1.50",
+      "seventh_day": "all_double",
+      "sixth_day": "all_overtime",
+      "weekly_ot_after": "40.00"
     }
   ]
 }

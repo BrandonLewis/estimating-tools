@@ -83,3 +83,11 @@ def test_row():
 def test_wrong_argument_counts_are_value_errors():
     assert calc("=ROUND(1)") == V.VALUE
     assert calc("=NA(1)") == V.VALUE
+
+
+def test_trim_cuts_spaces_as_excel_does():
+    assert calc('=TRIM("  day  rate ")') == "day rate"
+    assert calc("=TRIM(A1)") == ""
+    assert calc("=TRIM(A1)", A1=" DAY") == "DAY"
+    assert calc("=TRIM(A1)", A1=5) == "5"
+    assert calc("=TRIM(1/0)") == V.DIV0

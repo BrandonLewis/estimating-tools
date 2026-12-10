@@ -169,7 +169,10 @@ written files after.
    `guid_ns`) — commit-friendly.
 
 8. **Hand off.** Derive the takeoff from the IFC with `bim-to-takeoff` (it reads
-   `Qto_BaseQuantities` and the classification references); frame the DXF with
+   each element's buildingSMART standard quantity set, e.g.
+   `Qto_WallBaseQuantities`, then `BIMForge_BaseQuantities`, and the
+   classification references; bimforge 0.1.136 no longer writes the old
+   `Qto_BaseQuantities`); frame the DXF with
    `draw-structure-sheet`; `show-structure-earth` for a KML check when
    georeferenced. Estimate-layer pushes stay in estimating-core (`push-takeoff`).
 

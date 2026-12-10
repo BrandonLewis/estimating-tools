@@ -181,7 +181,7 @@ CHANGED = {
     "bid-form": (bid_form, {"estimate.update", "item.update"}),
     "typed-resource": (typed_resource, {"resource.create"}),
     "stale-paste": (stale_paste, {"resource.create"}),
-    "cut-resource": (cut_resource, {"resource.create", "resource.delete"}),
+    "cut-resource": (cut_resource, {"resource.move"}),
     "copied-linked-resource": (copied_linked_resource, {"resource.create"}),
     "edited-copy-of-linked-resource": (edited_copy_of_linked_resource, {"resource.create"}),
     "renumbered-resource": (renumbered_resource, {"resource.create", "resource.update"}),
@@ -306,16 +306,23 @@ def test_a_library_crew_is_edited_against_its_own_id():
     assert (op["op"], op["ref"]) == ("crew.update_members", 2)
 
 
-def test_a_cut_line_is_a_delete_and_a_create():
-    ops = _changes("cut-resource")["ops"]
-    assert [(op["op"], op["ref"]) for op in ops] == [("resource.create", "new:r1"),
-                                                     ("resource.delete", 3)]
+def test_a_cut_line_is_a_move_that_keeps_its_id():
+    """Contract 1.3 (#495): the line keeps its id, placed after the line
+    above it on the sheet."""
+    (op,) = _changes("cut-resource")["ops"]
+    assert (op["op"], op["ref"], op["fields"]) == (
+        "resource.move", 3, {"activity_id": 1, "position": 1})
 
 
 #: Scenarios for an op HeavyBook's reader does not send: the change set is
 #: written by hand (part 7), so no read-back test produces it; BidSheet.ai's
 #: contract test dry-runs it as any other.
-HAND_WRITTEN = {"forked-crew": {"crew.fork", "activity.set_crew"}}
+HAND_WRITTEN = {
+    "forked-crew": {"crew.fork", "activity.set_crew"},
+    "shift-template": {"estimate.update"},                                  # 1.6
+    "crew-hours-override": {"crew.update"},                                 # 1.6
+    "equipment-follows-member": {"resource.update", "crew.update_members"},  # 1.6
+}
 
 
 def test_no_stray_golden_files():
@@ -337,7 +344,17 @@ def _kind(op: str) -> str:
     return op.split(".")[0]
 
 
-@pytest.mark.parametrize("name", sorted(CHANGED))
+#: Scenarios whose change set moved ahead of the plan checked in beside it:
+#: BidSheet.ai produces the plans (part 7), so each waits for BidManager to
+#: dry-run the new change set. Strict: the test fails once the plan arrives,
+#: so the entry is removed with it.
+PLAN_PENDING = {"cut-resource": "the cut is a resource.move since #495; BidManager has not "
+                                "yet dry-run it"}
+
+
+@pytest.mark.parametrize("name", [
+    pytest.param(n, marks=pytest.mark.xfail(reason=PLAN_PENDING[n], strict=True))
+    if n in PLAN_PENDING else n for n in sorted(CHANGED)])
 def test_bidsheet_s_dry_run_of_a_scenario_is_checked_in_beside_it(name):
     changes, plan = _changes(name), _plan(name)
     ops = changes["ops"]
@@ -398,3 +415,37 @@ def test_the_forked_crew_s_token_names_its_copy():
     assert set(entry["before"]) == {"activity_id", "crew_id"}
     assert set(entry["after"]) == {"activity_id", "crew_id", "name", "cloned_from_id",
                                    "hours_per_shift", "crew_factor", "members", "member_ids"}
+
+
+def test_the_shift_template_s_plan_keeps_its_integers():
+    """``estimate.update``'s shift fields (1.6): ``shifts_per_week`` and
+    ``default_work_rule_id`` come back as an integer or null, not a string."""
+    (entry,) = _plan("shift-template")["ops"]
+    assert set(entry["before"]) == set(entry["after"]) == {
+        "shift_hours", "shifts_per_week", "default_work_rule_id"}
+    assert entry["after"] == {"shift_hours": "10.00", "shifts_per_week": 5,
+                              "default_work_rule_id": 1}
+    assert entry["before"]["default_work_rule_id"] is None
+
+
+def test_a_crew_s_hours_follow_the_estimate_when_cleared():
+    """``crew.update`` (1.6) reports a fixed set; ``null`` hours follow the
+    estimate's ``shift.shift_hours``, which the effective value then shows."""
+    model = json.loads(READ_MODEL.read_text(encoding="utf-8"))
+    cleared, typed = _plan("crew-hours-override")["ops"]
+    for entry in (cleared, typed):
+        assert set(entry["before"]) == set(entry["after"]) == {
+            "hours_per_shift", "crew_factor", "effective_hours_per_shift"}
+    assert cleared["after"]["hours_per_shift"] is None
+    assert cleared["after"]["effective_hours_per_shift"] == model["estimate"]["shift"]["shift_hours"]
+    assert typed["after"]["effective_hours_per_shift"] == typed["after"]["hours_per_shift"]
+
+
+def test_a_follower_s_stamped_fields_are_in_its_plan():
+    """Linking an equipment line to a crew member (1.6) stamps its ``pieces``
+    and ``quantity``; the plan reports them beside ``crew_member_id``."""
+    entry = next(r for r in _plan("equipment-follows-member")["ops"]
+                 if r["op"] == "resource.update")
+    assert set(entry["after"]) == {"crew_member_id", "pieces", "quantity"}
+    assert entry["before"]["crew_member_id"] is None
+    assert entry["after"]["crew_member_id"] is not None

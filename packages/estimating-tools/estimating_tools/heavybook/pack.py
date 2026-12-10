@@ -117,10 +117,10 @@ class HeavyBookPack:
         if styled:
             print("warning: a HeavyBook style pack no longer applies -- the book's look is its "
                   "template now (heavybook/template/README.md); ignored", file=sys.stderr)
-        _refuse_unpriceable_markup(payload)
         keep = {k: options[k] for k in ("exported_at", "host", "allow_dropped") if k in options}
-        return self._template_for(options.get("template")).build(payload, Path(out),
-                                                                 options=keep)
+        template = self._template_for(options.get("template"))
+        _refuse_unpriceable_markup(payload, template.declaration())
+        return template.build(payload, Path(out), options=keep)
 
     def _template_for(self, directory):
         """The shipped template pack, or the one in ``directory`` (``--template``:
@@ -195,7 +195,7 @@ class HeavyBookPack:
             out = extras(book, fresh, exported_at=exported_at)
         else:
             out = self._template().refresh_extras(book, payload, fresh, exported_at=exported_at)
-        return _with_markup_guard(out, fresh)
+        return _with_markup_guard(out, fresh, book)
 
     def upgrade_stamp(self, raw: dict, wb) -> dict:
         """The current stamp document for any older stamp HeavyBook wrote;
@@ -239,10 +239,13 @@ def pack() -> HeavyBookPack:
     return HeavyBookPack()
 
 
-def _refuse_unpriceable_markup(payload) -> None:
-    """HeavyBook's Bid Form rebuilds the bid factor from the markup percentage
-    and amount; refuse an estimate it would misprice (#500). A payload that does
-    not parse is left to the fill, which says what is wrong with it."""
+def _refuse_unpriceable_markup(payload, decl) -> None:
+    """HeavyBook's Bid Form rebuilds the bid factor from the markup percentage,
+    amount and bond; refuse an estimate it would misprice (#500), a bond when
+    the template (``decl``, an edited copy from before the Bid Form priced
+    bond) has no ``bond_percentage`` row, and an item's unbalance when it has
+    no unbalance column (#517). A payload that does not parse
+    is left to the fill, which says what is wrong with it."""
     from estimating_tools.exchange import model as M
     from estimating_tools.exchange.types import BuildRefused
 
@@ -253,16 +256,68 @@ def _refuse_unpriceable_markup(payload) -> None:
     why = M.markup_unpriceable(est)
     if why:
         raise BuildRefused("payload", M.MARKUP_UNPRICEABLE.format(why=why))
+    if est.bond_percentage and not _declares_bond(decl):
+        raise BuildRefused("template", f"the estimate carries a {est.bond_percentage}% bond "
+                           "(bond_percentage), and this template's Bid Form has no "
+                           "bond_percentage row, so the book would show every bid price too "
+                           "low (estimating-plugin #500). Copy the shipped template again, "
+                           "or add the row as heavybook/template/ has it.")
+    unbalanced = _unbalanced(M.parse(payload))
+    if unbalanced and not _declares_unbalance(decl):
+        raise BuildRefused("template", f"{unbalanced} carries an unbalance (unbalance_amount, "
+                           "contract 1.7), and this template's Bid Form has no unbalance "
+                           "column, so the book would misprice it (estimating-plugin #517). "
+                           "Copy the shipped template again, or add the column as "
+                           "heavybook/template/ has it.")
 
 
-def _with_markup_guard(extras, fresh):
+def _with_markup_guard(extras, fresh, book):
     """``extras`` with a structural line when the fresh read's markup is one the
-    Bid Form cannot price (#500): a refresh then writes nothing."""
+    Bid Form cannot price (#500): a refresh then writes nothing. A book built
+    before its Bid Form carried bond (no ``bond_percentage`` row) cannot price
+    one either, so a bond on the fresh read is refused there too, and so is an
+    unbalance in a book built before its unbalance column (#517)."""
     from dataclasses import replace
 
     from estimating_tools.exchange import model as M
 
     why = M.markup_unpriceable(fresh.estimate)
-    if not why:
+    if why:
+        line = M.MARKUP_UNPRICEABLE.format(why=why)
+    elif fresh.estimate.bond_percentage and not _declares_bond(book.decl):
+        line = (f"the estimate carries a {fresh.estimate.bond_percentage}% bond "
+                "(bond_percentage), and this book's Bid Form was built before it priced bond, "
+                "so it would show every bid price too low (estimating-plugin #500). Build "
+                "the book again to price the bond.")
+    elif _unbalanced(fresh) and not _declares_unbalance(book.decl):
+        line = (f"{_unbalanced(fresh)} carries an unbalance (unbalance_amount, contract 1.7), "
+                "and this book's Bid Form was built before it priced one, so it would "
+                "misprice it (estimating-plugin #517). Build the book again to price it.")
+    else:
         return extras
-    return replace(extras, structural=[*extras.structural, M.MARKUP_UNPRICEABLE.format(why=why)])
+    # Blocking: the Bid Form would price the new baseline wrong, so a patch
+    # after an apply must not adopt it either (PR #525 review).
+    return replace(extras, structural=[*extras.structural, line],
+                   blocking=[*extras.blocking, line])
+
+
+def _declares_bond(decl) -> bool:
+    """Whether a declaration's Bid Form holds the ``bond_percentage`` row the
+    bid factor reads (the template from this release on)."""
+    return any(sheet.named_rows is not None and "bond_percentage" in sheet.named_rows.rows
+               for sheet in decl.sheets.values())
+
+
+def _unbalanced(wb) -> str | None:
+    """The first included item with an unbalance, as "item <number>", or None.
+    An excluded item's unbalance is not in BidSheet.ai's price (PR #525
+    review), so a book without the unbalance column prices it right anyway."""
+    item = next((i for i in wb.items if i.unbalance_amount and i.scope != "excluded"), None)
+    return f"item {item.item_number}" if item is not None else None
+
+
+def _declares_unbalance(decl) -> bool:
+    """Whether a declaration's Bid Form holds the unbalance column its bid
+    unit price reads (the template from this release on)."""
+    return any("unbalance_amount" in sheet.export_values.get("ITEM_BID", {}).values()
+               for sheet in decl.sheets.values())
