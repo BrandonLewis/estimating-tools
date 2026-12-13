@@ -348,8 +348,8 @@ def _kind(op: str) -> str:
 #: BidSheet.ai produces the plans (part 7), so each waits for BidManager to
 #: dry-run the new change set. Strict: the test fails once the plan arrives,
 #: so the entry is removed with it.
-PLAN_PENDING = {"cut-resource": "the cut is a resource.move since #495; BidManager has not "
-                                "yet dry-run it"}
+#: Empty: BidManager dry-ran #495's ``cut-resource`` move (BidManager #1944).
+PLAN_PENDING: dict = {}
 
 
 @pytest.mark.parametrize("name", [

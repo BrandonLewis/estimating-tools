@@ -475,12 +475,13 @@ def test_no_wheels_anywhere_is_an_empty_dict_not_an_error(tmp_path):
 # ---- what gets installed ----------------------------------------------------
 
 def test_base_install_omits_the_heavy_extras(tmp_path):
-    """bimforge[all] pulls build123d and the OCP kernel. Base is bim+draw; the
-    spec makes solids and terrain on-demand, per capability."""
+    """bimforge[all] pulls build123d and the OCP kernel. Base is bim+draw+ids
+    (ids, light, so `est-bim validate` can reach a verdict, #518); the spec
+    makes solids and terrain on-demand, per capability."""
     own = _plugin(tmp_path / "plugins", "calc-bim",
                   {"bimforge": "0.1.81", "estimating_tools": "0.1.81"})
     specs = pr.install_specs(pr.discover_wheels(str(own)))
-    assert any(s.endswith("[bim,draw]") for s in specs)
+    assert any(s.endswith("[bim,draw,ids]") for s in specs)
     assert any(s.endswith("[plugin-core]") for s in specs)
     assert not any("solids" in s or "terrain" in s or "[all]" in s for s in specs)
 
@@ -589,7 +590,8 @@ def test_ensure_is_a_no_op_the_second_time(home, tmp_path, monkeypatch):
     rt = pr.build_runtime(sys.executable, pr.runtime_name(
         sys.version_info[:2], "0.1.81"), [])
     _installed(rt, "est-bim")
-    pr.write_state({"runtime": rt.name, "wheels_installed": {"bimforge": "0.1.81"}})
+    pr.write_state({"runtime": rt.name, "wheels_installed": {"bimforge": "0.1.81"},
+                    "base_extras": {"bimforge": list(pr.BASE_EXTRAS["bimforge"])}})
 
     calls = []
     monkeypatch.setattr(pr, "_pip", lambda *a: calls.append(a) or True)
@@ -608,6 +610,7 @@ def test_a_warm_start_refreshes_the_recorded_wheel_path(home, tmp_path):
     rt = pr.build_runtime(sys.executable, pr.runtime_name(
         sys.version_info[:2], "0.1.81"), [])
     pr.write_state({"runtime": rt.name, "wheels_installed": {"bimforge": "0.1.81"},
+                    "base_extras": {"bimforge": list(pr.BASE_EXTRAS["bimforge"])},
                     "wheels": {"bimforge": {"version": "0.1.81",
                                             "path": "/gone/bimforge-0.1.81.whl"}}})
     pr.ensure(str(own), "calc-bim")
@@ -623,7 +626,8 @@ def test_a_second_plugin_at_the_same_version_installs_into_the_same_runtime(
     _plugin(plugins, "calc-bim", {"bimforge": "0.1.81"})
     name = pr.runtime_name(sys.version_info[:2], "0.1.81")
     rt = pr.build_runtime(sys.executable, name, [])
-    pr.write_state({"runtime": name, "wheels_installed": {"bimforge": "0.1.81"}})
+    pr.write_state({"runtime": name, "wheels_installed": {"bimforge": "0.1.81"},
+                    "base_extras": {"bimforge": list(pr.BASE_EXTRAS["bimforge"])}})
 
     installed = []
     monkeypatch.setattr(pr, "_pip", lambda py, args: installed.append(args) or True)
@@ -640,6 +644,44 @@ def test_a_second_plugin_at_the_same_version_installs_into_the_same_runtime(
     assert pr.read_state()["wheels_installed"] == {"bimforge": "0.1.81",
                                                    "estimating_tools": "0.1.81"}
     assert pr.read_state()["runtime"] == name
+
+
+@pytest.mark.parametrize("had", [None, {"bimforge": ["bim", "draw"]}],
+                         ids=["state-before-extras-were-recorded", "older-extras"])
+def test_a_new_base_extra_reaches_a_runtime_at_the_same_versions(
+        home, tmp_path, monkeypatch, had):
+    """PR #529 review: the runtime is named for the wheels' versions, and its
+    freshness was versions only, so adding `ids` to BASE_EXTRAS never reached a
+    runtime whose bimforge version did not change (0.1.103 to 0.1.104 keeps
+    bimforge 0.1.138, the name's version). It now reinstalls that wheel, with
+    its extras, into the same runtime, once."""
+    own = _plugin(tmp_path / "plugins", "calc-bim", {"bimforge": "0.1.81"})
+    name = pr.runtime_name(sys.version_info[:2], "0.1.81")
+    rt = pr.build_runtime(sys.executable, name, [])
+    _installed(rt, "est-bim")
+    state = {"runtime": name, "wheels_installed": {"bimforge": "0.1.81"}}
+    if had is not None:
+        state["base_extras"] = had
+    pr.write_state(state)
+
+    installed = []
+    monkeypatch.setattr(pr, "_pip", lambda py, args: installed.append(args) or True)
+    monkeypatch.setattr(pr, "find_python", lambda: (sys.executable,
+                                                    sys.version_info[:2]))
+    monkeypatch.setattr(pr, "build_runtime",
+                        lambda *a: pytest.fail("rebuilt instead of installing"))
+    pr.ensure(str(own), "calc-bim")
+    assert len(installed) == 1
+    (spec,) = [s for s in installed[0] if "bimforge-" in s]
+    assert spec.endswith("[bim,draw,ids]")
+    assert pr.read_state()["base_extras"] == {"bimforge": ["bim", "draw", "ids"]}
+    assert pr.read_state()["runtime"] == name
+
+    # Recorded now: the next session start is a no-op again.
+    monkeypatch.setattr(pr, "find_python",
+                        lambda: pytest.fail("probed an interpreter on a warm start"))
+    line = pr.ensure(str(own), "calc-bim")
+    assert "ready" in line and len(installed) == 1
 
 
 def test_a_version_roll_builds_a_new_runtime_and_keeps_one_previous(

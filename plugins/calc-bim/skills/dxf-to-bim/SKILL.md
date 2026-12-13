@@ -43,13 +43,29 @@ found, see the **Setup** block above.
    ~/.estimating/bin/est-bim dxf2bim --dxf <plans.dxf> --config <layer_map.yaml> --out model.ifc
    ```
    It reports how many features were extracted per layer and writes `model.ifc`.
-4. **Verify before trusting it.** Re-open the IFC and check schema validity
-   and element counts per class:
+4. **Verify before trusting it.** Re-open the IFC and validate it:
    ```bash
    ~/.estimating/bin/est-bim validate model.ifc
    ```
-   (exit 0 prints the per-class count table + `schema issues: 0`; exit 1 means
-   schema issues or an unreadable file — fix before proceeding.)
+   It prints one line per section (`schema`, `rules`, `alignment`, `structure`,
+   `takeoff` — the takeoff contract, `takeoff.ids` — and `coverage`, which is
+   advisory), the per-class count table, a `verdict:` line, and a closing
+   `not run:` line naming buildingSMART's normative rule set, which it never runs
+   locally (that line alone is not a problem).
+   - **exit 0, `verdict: clean`** — every section passed; go on.
+   - **exit 1, `verdict: issues`** — a section failed: report its line and fix the
+     IFC (or the layer map) before proceeding.
+   - **exit 1, `verdict: incomplete`** — a section did not run (its line says
+     `not run` and why). The file is *not proven*: do not report it as valid.
+     `--no-rules` always gives this. If the line says `pip install bimforge[ids]`,
+     the environment is missing that extra. Under the plugins, run
+     `~/.estimating/bin/ensure-extra ids`; elsewhere, `pip install "bimforge[ids]"`.
+     Then validate again.
+   - **exit 2, `verdict: unreadable`** — the IFC (or an `--ids` document) could
+     not be read.
+
+   `--json PATH` (or `--json -`) writes the `bimforge-validate/1` result for a
+   script; `--ids extra.ids` also holds the file to another IDS document.
    Report the per-layer counts and any skipped entities (printed to stderr) to
    the user; never silently drop geometry.
 5. **Hand off.** The IFC is now input to the `bim-to-takeoff` skill (quantities →

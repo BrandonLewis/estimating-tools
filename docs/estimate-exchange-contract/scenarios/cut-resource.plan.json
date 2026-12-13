@@ -1,36 +1,22 @@
 {
- "created": {
-  "new:r1": "resource"
- },
- "deleted": [
-  {
-   "cascade": {},
-   "id": 3,
-   "index": 1,
-   "kind": "resource"
-  }
- ],
+ "created": {},
+ "deleted": [],
  "dry_run": true,
  "ops": [
   {
    "after": {
-    "component_type": "labor",
-    "includes_burden": "False",
-    "labor_cost_basis": "production",
-    "name": "Foreman",
-    "quantity": "1",
-    "sort_order": "0",
-    "time_unit": "HOURS",
-    "time_value": "4.00",
-    "unit_cost": "300"
+    "activity_id": 1,
+    "position": "1"
+   },
+   "before": {
+    "activity_id": 2
    },
    "index": 0,
-   "op": "resource.create",
-   "ref": "new:r1"
-  },
-  {
-   "index": 1,
-   "op": "resource.delete",
+   "op": "resource.move",
+   "order": [
+    1,
+    3
+   ],
    "ref": 3
   }
  ],

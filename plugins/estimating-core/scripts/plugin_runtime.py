@@ -75,8 +75,12 @@ WINDOWS = os.name == "nt"
 #: Installed at session start. Deliberately NOT `bimforge[all]`, which pulls
 #: build123d and the OCP CAD kernel: those are the `solids` extra, installed on
 #: first use by `bin/ensure-extra`. See "Extras on demand, per capability".
+#: `ids` (ifctester, and the pytest ifcopenshell's rule executor imports) is
+#: base: without it `est-bim validate` (bimforge 0.1.134+) runs neither the
+#: schema's rules nor the takeoff contract, so every verdict is `incomplete`
+#: and every run exits 1 (#518).
 BASE_EXTRAS = {
-    "bimforge": ("bim", "draw"),
+    "bimforge": ("bim", "draw", "ids"),
     "estimating_tools": ("plugin-core",),
 }
 
@@ -88,6 +92,7 @@ EXTRA_OWNER = {
     "terrain": "bimforge",
     "bim": "bimforge",
     "draw": "bimforge",
+    "ids": "bimforge",
     "excel": "estimating_tools",
     "pdf": "estimating_tools",
     "docgen": "estimating_tools",
@@ -713,6 +718,14 @@ def _versions(wheels: dict) -> dict:
     return {dist: w["version"] for dist, w in wheels.items()}
 
 
+def wanted_extras(wheels: dict) -> dict:
+    """The base extras each of ``wheels`` installs with (``BASE_EXTRAS``), as
+    the state records them (``base_extras``). The runtime is named for the
+    wheels' versions alone, so a change here (``ids``, #518) must reinstall
+    into it as a version change does, or it never reaches an existing one."""
+    return {dist: list(BASE_EXTRAS.get(dist, ())) for dist in wheels}
+
+
 def current_runtime():
     """The recorded runtime's path if it is present and usable, else None."""
     name = read_state().get("runtime")
@@ -742,9 +755,14 @@ def ensure(plugin_root: str, label: str) -> str:
 
     state = read_state()
     want = _versions(wheels)
+    extras = wanted_extras(wheels)
+    # A state written before the extras were recorded has none: reinstall
+    # once, so a base extra added since reaches the runtime.
+    had = state.get("base_extras") or {}
     version = platform_version(wheels)
     rt = current_runtime()
-    fresh = rt is not None and state.get("wheels_installed") == want
+    fresh = (rt is not None and state.get("wheels_installed") == want
+             and all(had.get(d) == extras[d] for d in wheels))
 
     if fresh:
         # The common case: a stat and a JSON read, no pip. Paths are refreshed
@@ -768,10 +786,11 @@ def ensure(plugin_root: str, label: str) -> str:
 
     if is_ready(existing):
         # Same name, different wheel set: a second plugin arrived at the version
-        # this runtime was already built for. Install into it rather than
-        # rebuilding 58 packages to add one wheel.
+        # this runtime was already built for, or a wheel's base extras changed
+        # (the name is the versions alone). Install into it rather than
+        # rebuilding 58 packages to add one wheel or one extra.
         missing = [d for d in wheels if state.get("wheels_installed", {}).get(d)
-                   != want[d]]
+                   != want[d] or had.get(d) != extras[d]]
         if missing and not _pip(venv_python(existing), install_specs(wheels, missing)):
             return _unavailable(label, wheels, venv_python(existing))
         rt = existing
@@ -791,6 +810,7 @@ def ensure(plugin_root: str, label: str) -> str:
         "version": version,
         "wheels": wheels,
         "wheels_installed": want,
+        "base_extras": extras,
         "extras": state.get("extras", {}) if previous == name else {},
         # The immediately previous runtime is kept for rollback; everything
         # older goes.

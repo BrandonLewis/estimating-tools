@@ -489,19 +489,48 @@ def _locked(book: Path) -> bool:
         return False
 
 
+def _op_index(value):
+    """``value`` as an op index, or None (a bool is not one)."""
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _places(change_set, idx) -> list[str]:
+    """Where op ``idx`` came from in the book: ``"<sheet> row <n>"`` for each
+    of its rows (``"<sheet> (a deleted row)"`` for a delete), in the change
+    set's order. Empty when the set does not map it."""
+    out = []
+    for where in change_set.rows:
+        if where.get("op_index") == idx:
+            row = where.get("row")
+            out.append(f"{where.get('sheet')} row {row}" if row is not None
+                       else f"{where.get('sheet')} (a deleted row)")
+    return out
+
+
 def _report_apply_failure(exc, change_set, dry_run: bool, request_id) -> None:
     _err(f"apply failed: {exc}")
     body = exc.body if isinstance(getattr(exc, "body", None), dict) else {}
-    idx = body.get("op_index")
-    if isinstance(idx, int) and not isinstance(idx, bool):
-        for where in change_set.rows:
-            if where.get("op_index") == idx:
-                row = where.get("row")
-                place = f"{where.get('sheet')} row {row}" if row is not None else \
-                    f"{where.get('sheet')} (a deleted row)"
-                _err(f"  op {idx} came from {place}")
-    for c in body.get("conflicts") or []:
-        _err(f"  conflict: {c}")
+    idx = _op_index(body.get("op_index"))
+    # A 400 names the refused op at the top level; a 409 never does.
+    if idx is not None and not body.get("conflicts"):
+        for place in _places(change_set, idx):
+            _err(f"  op {idx} came from {place}")
+    # A 409 lists every row that changed since the read, each as
+    # {op_index, ref, kind} (and ``copy_id`` for a library crew): name the
+    # book row each came from (roadmap 1.12).
+    conflicts = [c for c in body.get("conflicts") or [] if isinstance(c, dict)]
+    for c in conflicts:
+        i = _op_index(c.get("op_index"))
+        what = f"{c.get('kind')} {c.get('ref')}"
+        if c.get("copy_id") is not None:
+            what += f" (this estimate's copy is crew {c['copy_id']})"
+        places = _places(change_set, i) if i is not None else []
+        where = ", ".join(places) if places else "a row this book does not map"
+        _err(f"  conflict: {where} -- {what} changed in BidSheet.ai since this book was read"
+             + (f" (op {i})" if i is not None else ""))
+    if conflicts:
+        _err("  nothing was applied. Run est-estimate refresh on the book to bring "
+             "BidSheet.ai's changes in, then apply again")
     if exc.status == 400 and "contract major mismatch" in str(body.get("error") or ""):
         read_at = getattr(change_set, "contract_version", None)
         _err(f"  this book was read at contract {read_at}, and BidSheet.ai has moved to "

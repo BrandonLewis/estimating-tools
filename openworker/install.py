@@ -141,6 +141,25 @@ def newest_wheel(candidates):
     return max(candidates, key=version_key, default=None)
 
 
+#: The extras each bundled wheel installs with: the Claude Code plugin
+#: runtime's base set (``scripts/plugin_runtime.py`` ``BASE_EXTRAS``), which this
+#: file cannot import. ``openworker/tests/test_install_wheel.py`` holds the two
+#: equal. bimforge's ``bim`` brings PyMuPDF (PDF plan measurement), ``draw``
+#: matplotlib (sheets), ``ids`` ifctester and pytest (``est-bim validate``'s
+#: rules and takeoff contract: without it every verdict is ``incomplete``).
+#: ``solids`` and ``terrain`` stay out, as in the plugin runtime (#530).
+WHEEL_EXTRAS = {
+    "bimforge": ("bim", "draw", "ids"),
+    "estimating_tools": ("plugin-core",),
+}
+
+
+def _spec(wheel, dist: str) -> str:
+    """``wheel`` as a pip argument with ``dist``'s extras."""
+    extras = WHEEL_EXTRAS.get(dist, ())
+    return f"{wheel}[{','.join(extras)}]" if extras else str(wheel)
+
+
 def install_wheel(*, dry_run: bool) -> str:
     # estimating_tools hard-depends on bimforge (the split-out CAD/BIM package),
     # and neither is on PyPI, so both bundled wheels must be named in one pip
@@ -151,7 +170,7 @@ def install_wheel(*, dry_run: bool) -> str:
         return "no bundled estimating_tools wheel found; skills will use their install fallback"
     if bimforge_wheel is None:
         return "no bundled bimforge wheel found; skills will use their install fallback"
-    specs = [str(bimforge_wheel), f"{est_wheel}[plugin-core]"]
+    specs = [_spec(bimforge_wheel, "bimforge"), _spec(est_wheel, "estimating_tools")]
     if dry_run:
         return f"would pip install {' '.join(specs)}"
     for extra in ([], ["--user"]):
