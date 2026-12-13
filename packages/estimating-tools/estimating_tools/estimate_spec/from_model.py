@@ -99,6 +99,22 @@ def _refuse_untimeable(wb) -> None:
             "Build the HeavyBook workbook instead")
 
 
+def _refuse_unspread(est) -> None:
+    """Fieldbook's Bid Form marks each item up by the percentage on its own
+    cost; it has no row for a flat markup or an indirect cost. BidSheet.ai
+    spreads both over the items in proportion to cost (the indirect cost
+    marked up at the percentage too), so the book would show every bid low
+    (#532). Refused until fieldbook prices them (roadmap 1.11)."""
+    for name, value in (("markup_amount", est.markup_amount),
+                        ("indirect_cost", est.indirect_cost)):
+        if value:
+            raise FromModelError(
+                f"the estimate has a {name.replace('_', ' ')} of {value:,.2f} ({name}); "
+                "BidSheet.ai spreads it over every item's bid and fieldbook has no row "
+                "for it, so it would show every bid too low. Build the HeavyBook "
+                "workbook instead")
+
+
 def _refuse_overridden(wb) -> None:
     """Fieldbook's Bid Form prices every item from its cost, markup,
     unbalance and bond; it has no typed bid price. BidSheet.ai bids an
@@ -264,6 +280,7 @@ def from_model(payload: dict) -> dict:
     _refuse_unshowable(wb)
     _refuse_untimeable(wb)
     _refuse_overridden(wb)
+    _refuse_unspread(est)
     shift_hours = _shift_hours(wb)
 
     by_activity: dict[int, list] = {}

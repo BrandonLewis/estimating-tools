@@ -43,18 +43,19 @@ silent misprice (contract rule 14).
 ## The exchange contract, in one screen
 
 The full contract is `docs/estimate-exchange-contract.md` in the estimating-tools repo
-(contract 1.7); where this summary is shorter or differs, the full contract governs.
+(contract 1.8); where this summary is shorter or differs, the full contract governs.
 
 - An op is `{op, ref, v, fields}`. `ref` is the row's integer id, `new:<token>` for a row
   created earlier in the set, or none for a `section.upsert` that creates. `v` is the row's
   fingerprint from the read: on every update and delete, never on a create or a `new:` row.
-- The 27 ops: `estimate.update`; `item.update`; `section.upsert`, `section.delete`;
+- The 31 ops: `estimate.update`; `item.update`; `section.upsert`, `section.delete`;
   `bid_totals.set`; `element.create`, `element.update`, `element.delete`,
   `element.set_quantity`; `activity.create`, `activity.update`, `activity.delete`,
   `activity.move`, `activity.set_links`, `activity.set_spread`, `activity.set_crew`;
   `step.add`, `step.update`, `step.delete`, `step.move`; `resource.create`,
   `resource.update`, `resource.delete`, `resource.move`; `crew.update`,
-  `crew.update_members`, `crew.fork`.
+  `crew.update_members`, `crew.fork`; `package.update`, `package_member.add`,
+  `package_member.move`, `package_member.remove` (1.8; this reader sends none).
 - One transaction: any refusal refuses the whole set (the op index and why); a conflict
   lists every row whose `v` moved. The dry run is the default and rolls back; its totals are
   what the apply produces when nothing changes in between. At most 5,000 ops. A repeat of an
@@ -93,7 +94,9 @@ The rules every surface honours:
    Since 1.7 an item can carry an unbalance (`unbalance_amount`), added before bond. Both
    books price it and show it read-only (HeavyBook's Bid Form column Y): an edit there
    refuses the read, so change it in BidSheet.ai. A HeavyBook book built before that column
-   refuses a refresh that brings one in: build it again.
+   refuses a refresh that brings one in: build it again. Fieldbook also refuses an estimate
+   with a flat markup (`markup_amount`) or an indirect cost, which it has no row to spread
+   over the items, and a typed bid price; build HeavyBook for those (#532, #522).
 10. A surface that cannot tell a user's edit from a server change does not guess.
 11. A copied line keeps its rate link only while every input the book binds, bar its
     quantity, equals its source's.

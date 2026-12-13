@@ -1,7 +1,7 @@
 # The estimate exchange contract
 
-**Contract version:** 1.7
-**Verified against:** BidSheet.ai's server repository (BidManager) at commit `aa0fe65fc0da0a907acc0647c23503cac9f72575` on `master`, and estimating-tools 0.1.102.
+**Contract version:** 1.8
+**Verified against:** BidSheet.ai's server repository (BidManager) at commit `98dd76bf5ac1b715f41a9419bd357e6627ae1212` on `master`, and estimating-tools 0.1.104.
 
 **Audience:** anyone building a surface that reads an estimate from
 BidSheet.ai, lets an estimator change it, and sends the change back -- a
@@ -57,7 +57,7 @@ estimator before sending the same set again with `dry_run` false and a
 <!-- table: transport -->
 | Direction | Bulk (a client) | Conversational (an agent) |
 |---|---|---|
-| Read | `GET /api/estimates/{id}/workbook/` to a file | `get_estimate_workbook(estimate_id, item_ids=None)` |
+| Read | `GET /api/estimates/{id}/workbook/` to a file | `get_estimate_workbook(estimate_id, item_ids=None, include=None)` |
 | Apply | `POST /api/estimates/{id}/workbook/apply/` from a file | `apply_estimate_workbook_changes(estimate_id, ops, dry_run=True, request_id=None, contract_version=None)` |
 
 Both legs carry the same payloads and run the same services. **The bulk leg
@@ -72,7 +72,9 @@ questions about an estimate and for change sets small enough to read.
 is an empty page, and leaving the parameter out reads the whole estimate.
 Each id is between 1 and 2^63 - 1. This repository's client asks for
 at most 100 ids per request and merges the pages, recording the ids it asked
-for under `_fetch`.
+for under `_fetch`. The MCP tool also takes `include` (1.8): `["packages"]`
+adds the estimate's packages (part 2, *Packages*); the REST read does not
+take it.
 
 **The apply.** `POST /api/estimates/{id}/workbook/apply/` takes
 `{"ops": [...], "dry_run": true, "request_id": "...", "contract_version": "1.0"}`, and
@@ -111,7 +113,7 @@ written. `docs/estimate-exchange-contract/read-model.json` is one real
 document.
 
 **`contract_version`** -- the contract version the read model is written
-to, as `MAJOR.MINOR` (`"1.7"`; BidSheet.ai #1680). Computed; part 6 says
+to, as `MAJOR.MINOR` (`"1.8"`; BidSheet.ai #1680). Computed; part 6 says
 what a reader does with it.
 
 **`estimate`** -- the estimate itself.
@@ -356,6 +358,29 @@ computed from it.
 `{activity_id, activity_key, item_id, element_id, fraction, cost, manhours,
 reason}`. Display only. An excluded item's shares are left out.
 
+*Packages (1.8; BidSheet.ai #1938, #1948).* Only with `include=["packages"]`
+(part 1); without it the read is unchanged. Three keys are added.
+- **`packages`**: every package on the estimate, in display order, whatever
+  the page. Each is `{id, name, package_type, status, assigned_to_id, notes,
+  work_package_id, display_order, total_cost, labor_cost, equipment_cost,
+  material_cost, quoted_amount, live_quotes, v, members}`. The costs are
+  decimal strings; `live_quotes` is the package's live quote summary, or
+  null when its work package is not usable by this estimate. In:
+  `status`, `assigned_to_id`, `notes` (`package.update`); the rest is
+  read-only or computed.
+- `members`: each `{id, member_type, estimate_item_id, assembly_id,
+  component_id, allocation_type, allocated_quantity, allocation_percentage,
+  v}`, `member_type` being `estimate_item`, `assembly` (an activity) or
+  `component` (a line). Written through `package_member.add`, `.move` and
+  `.remove`.
+- **`placements`**: `{"<activity_id>": {package_id, split, share}}`, the
+  package each of the page's activities falls in (its own member, or its
+  item's), keyed by the activity id as a string. With `item_ids` the
+  packages stay whole and `placements` follows the page.
+- **`package_assignees`**: `[{id, name}]`, the firms a package may be
+  assigned to: those quoting one of the estimate's work packages, and those
+  already assigned.
+
 ### Normative rules
 
 **Identity is per kind, and not always one integer.** A client never
@@ -366,6 +391,7 @@ invents an id; new rows use `new:` tokens (part 3).
 |---|---|---|
 | estimate | the estimate's `id` | its own |
 | section, item, element, activity, step, resource, crew | integer `id`, unique within the kind | its own |
+| package, package member (1.8) | integer `id`, unique within the kind | its own |
 | element quantity | `(element_id, key)` | its own, once it exists; a first write has none |
 | crew member | `(crew_id, id)` | the crew's |
 | bid total | position within `estimate.bid_totals`; ids are reissued on every set | the estimate's |
@@ -456,9 +482,13 @@ writes); they are not fingerprinted.
 | `resource.move` | resource | required | `activity_id`, `position` | none | Keeps the id and the rate links (1.3). `activity_id` is another activity on this estimate, an id or a `new:` one; without `position` the line goes last among that activity's top-level lines. Refused on a managed line, and on a nested line or one with lines under it. Both items are repriced. Nothing else is written. |
 | `crew.update_members` | crew | required | `members` | none | `members` replaces the roster, each `{classification, count, labor_rate_id, hourly_rate_override, sort_order}`, all but `classification` optional. A library crew is copied into the estimate first (part 4, rule 5); the copy's id is the plan's `created["crew:<library id>"]`. Refused on a library crew no activity of this estimate uses. Member ids are reissued: the plan's `after.member_ids` lists the new ids, one per member sent, in the order sent (1.2). |
 | `crew.update` | crew | required | `crew_factor`, `hours_per_shift` | none | Writes the crew's own figures (1.6). `hours_per_shift` is at least 0.25, or `null` to follow the estimate's `shift_hours`; `crew_factor` is at least 0.001 and cannot be cleared ("hours_per_shift must be at least 0.25.", "crew_factor must be at least 0.001.", "crew_factor can't be cleared."). A library crew is written through the estimate's copy, as `crew.update_members` is: copied first, `v` checked against the copy, refused when no activity of this estimate uses it. Every activity that follows the crew is repriced. |
+| `package.update` | package | required | `assigned_to_id`, `notes`, `status` | none | Writes a package's own fields (1.8). `status` is one of the package statuses; `assigned_to_id` is a firm `package_assignees` offers, or `null`; `notes` is text. |
+| `package_member.add` | package_member | never | `activity_id`, `estimate_item_id`, `package_id` | none | Files work under a package (1.8): `package_id` and exactly one of `estimate_item_id` or `activity_id` (an id or a `new:` activity), as a full member. Refused when the package or another one already holds that work, whole or in part (a double count: move it with `package_member.move`), and when a carried quote's allocations sit on it. |
+| `package_member.move` | package_member | required | `package_id` | none | Moves a member to another package (1.8), keeping its id. Refused when the target already holds the work, and when a carried quote's allocations sit on it in either package. |
+| `package_member.remove` | package_member | required | none | none | Takes the work out of its package (1.8). Refused when a carried quote's allocations sit on it. |
 | `crew.fork` | crew | required | `members`, `name` | `activity_id`, `token` | Copies the crew for one activity (1.5). `ref` and `v` are the source crew's own: the crew the activity links now (for an activity on the estimate's copy of a library crew, that copy). `activity_id`, an id or a `new:` one, is relinked to the copy; the source and its other activities are untouched. `name` is the copy's, at most 200 characters; `members`, in `crew.update_members`'s shape, replaces the copy's roster when sent. The copy takes the source's roster, `hours_per_shift`, `crew_factor`, `code` and `description`, and `cloned_from` the library root. `token`, a `new:` token, names the copy for later ops (`activity.set_crew`'s `crew_id`). Refused when the activity is not on this estimate or does not use the source crew ("activity N does not use crew M."), and when `name` is blank or too long. A library source with no estimate copy yet is first copied in faithfully, as `crew.update_members` does (part 4, rule 5), and then forked. |
 
-A creating op, and since 1.3 a move and since 1.5 `crew.fork`, must also carry the fields below. BidSheet.ai checks `activity.create`'s three, `element.create`'s `name`, `crew.fork`'s two, and the `activity_id` of `resource.create`, `step.add`, `step.move` and `resource.move` with the set's shape, before the database is touched; `resource.create`'s and `step.add`'s `name` and `step.add`'s `duration` are checked when the op is applied, a 400 naming the op that rolls the whole set back.
+A creating op, and since 1.3 a move and since 1.5 `crew.fork`, must also carry the fields below. BidSheet.ai checks `activity.create`'s three, `element.create`'s `name`, `crew.fork`'s two, the `activity_id` of `resource.create`, `step.add`, `step.move` and `resource.move`, and the `package_id` of `package_member.add` and `package_member.move` (1.8) with the set's shape, before the database is touched; `resource.create`'s and `step.add`'s `name`, `step.add`'s `duration` and `package_member.add`'s one source (`estimate_item_id` or `activity_id`) are checked when the op is applied, a 400 naming the op that rolls the whole set back.
 
 <!-- table: required -->
 | Op | Requires |
@@ -468,6 +498,8 @@ A creating op, and since 1.3 a move and since 1.5 `crew.fork`, must also carry t
 | `resource.create` | `activity_id`, `name` |
 | `step.add` | `activity_id`, `name`, `duration` |
 | `step.move` | `activity_id` |
+| `package_member.add` | `package_id`, and exactly one of `estimate_item_id` or `activity_id` |
+| `package_member.move` | `package_id` |
 | `resource.move` | `activity_id` |
 | `crew.fork` | `name`, `activity_id` |
 
@@ -491,7 +523,7 @@ A creating op, and since 1.3 a move and since 1.5 `crew.fork`, must also carry t
   - *Member ids (1.2).* `crew.update_members` replaces the roster, so every member id changes. The plan's `after.member_ids` gives the new ids in the order the op sent its members, so a surface pairs them with its own rows without sorting `members`, whose `sort_order`s often tie. A library crew `activity.set_crew` copies reports each copied member in `created` under `crew_member:<library member id>`, unless a later op in the set replaces the copy's roster. A copy made by `crew.update_members` reports none, since that op replaces the copy's roster at once. A replayed `request_id` returns the same ids.
 - **Unbalance (1.7).** An item carries a `bid_unit_price_override` or an `unbalance_amount`, never both: a write that would leave both is refused, naming the op. An unbalance that would price its item below zero before bond is refused, naming the op, once every op has run. A set that writes any `unbalance_amount` and leaves the estimate's `unbalance_net` off zero is refused whole with 400 and a null `op_index`, unless the apply sends `allow_unbalance_net: true`; a set that writes none is not checked. An item that falls below zero later, when its cost drops, is flagged by the estimate summary, not refused.
 - **The cap.** More than 5,000 ops is refused whole.
-- **The plan.** The response holds `dry_run`; `ops`, one `{index, op, ref, before, after}` per op in order (plus `order` on an op that sent a `position`: its siblings' ids in their new order, the row's own among them, and `position` reported in `before` and `after` as the row's place before and after), `ref` being the op's id or the `new:` token it was sent with, and `before` and `after` holding the fields the op wrote (a create has `after` only, a delete neither), each value as the server formats it, a string: decimals as stored (`"32.000"`), booleans as `"True"` or `"False"`, and a `resource.create`'s rate link as a string id (`"material_cost_id": "1"`). An update's values are read back as stored; a create's `after` is the row as it was created, not re-read, so a value comes back as sent (`"quantity": "1"`). The row ids `activity.create` reports (`estimate_item_id`, `parent_id`) and those in the fixed sets below are integers, and so are `estimate.update`'s `shifts_per_week` and `default_work_rule_id` (1.6; the latter null when cleared). A `resource.update` that links a line to a crew member (1.6) reports the `quantity` and `pieces` BidSheet.ai stamped beside `crew_member_id`, which comes back as a string id. Some ops report a fixed set: `section.upsert` always reports `id`, `name`, `schedule_id` and `display_order` after and the three besides `id` before, `activity.move` always `parent_id` and `sort_order`, `step.move` and `resource.move` (1.3) `activity_id`, and after it `position` when one was sent, `activity.set_crew` always `crew_id` and `duration_shifts`, `crew.fork` (1.5) `activity_id` and `crew_id` before and, after, those two (the copy's id), `name`, `cloned_from_id`, `hours_per_shift`, `crew_factor`, `members` and `member_ids`, `crew.update` (1.6) `hours_per_shift`, `crew_factor` and `effective_hours_per_shift`, `crew.update_members` adds `crew_id` and, after, `member_ids` (1.2: the new member ids, one per member sent, in the order sent; `members` stays sorted by `sort_order` and carries no ids), and `bid_totals.set`, though an update, returns `after` only, the stored totals with their ids and amounts; `created`, `{"new:<token>": id}` for every row a creating op made, plus `"crew:<library id>": <copy id>` for each library crew the apply copied into the estimate (by `activity.set_crew`, `crew.update_members` or `crew.fork`), the token a `crew.fork` sent mapped to its copy's id (1.5) and, since 1.2, `"crew_member:<library member id>": <copy member id>` for each member of a copy `activity.set_crew` made, dropped when a later op in the set replaces the copy's roster; a copy made by `crew.update_members` reports none, since that op replaces the copy's roster at once, so `created` names only rows that still exist; `deleted`, `[{index, kind, id, cascade}]`, where an activity's `cascade` lists its `child_activities`, `components` and `steps`, the `element_ids` and `item_ids` whose links went with it and a count of `package_members`, and an element's lists its `quantities` (a count) and the `activities` it was linked to; `warnings`, plain strings -- a library crew's copy note, then the link and spread warnings of every activity an activity op named (`activity <id>: ...`); `totals`, `{before, after}`, each `{bid_total, total_estimated_cost, markup_total, bid_totals}`; and, when one was sent, `request_id` echoed and `replayed`.
+- **The plan.** The response holds `dry_run`; `ops`, one `{index, op, ref, before, after}` per op in order (plus `order` on an op that sent a `position`: its siblings' ids in their new order, the row's own among them, and `position` reported in `before` and `after` as the row's place before and after), `ref` being the op's id or the `new:` token it was sent with, and `before` and `after` holding the fields the op wrote (a create has `after` only, a delete neither), each value as the server formats it, a string: decimals as stored (`"32.000"`), booleans as `"True"` or `"False"`, and a `resource.create`'s rate link as a string id (`"material_cost_id": "1"`). An update's values are read back as stored; a create's `after` is the row as it was created, not re-read, so a value comes back as sent (`"quantity": "1"`). The row ids `activity.create` reports (`estimate_item_id`, `parent_id`) and those in the fixed sets below are integers, and so are `estimate.update`'s `shifts_per_week` and `default_work_rule_id` (1.6; the latter null when cleared). A `resource.update` that links a line to a crew member (1.6) reports the `quantity` and `pieces` BidSheet.ai stamped beside `crew_member_id`, which comes back as a string id. Some ops report a fixed set: `section.upsert` always reports `id`, `name`, `schedule_id` and `display_order` after and the three besides `id` before, `activity.move` always `parent_id` and `sort_order`, `step.move` and `resource.move` (1.3) `activity_id`, and after it `position` when one was sent, `activity.set_crew` always `crew_id` and `duration_shifts`, `crew.fork` (1.5) `activity_id` and `crew_id` before and, after, those two (the copy's id), `name`, `cloned_from_id`, `hours_per_shift`, `crew_factor`, `members` and `member_ids`, `crew.update` (1.6) `hours_per_shift`, `crew_factor` and `effective_hours_per_shift`, `crew.update_members` adds `crew_id` and, after, `member_ids` (1.2: the new member ids, one per member sent, in the order sent; `members` stays sorted by `sort_order` and carries no ids), and `bid_totals.set`, though an update, returns `after` only, the stored totals with their ids and amounts; `created`, `{"new:<token>": id}` for every row a creating op made, plus `"crew:<library id>": <copy id>` for each library crew the apply copied into the estimate (by `activity.set_crew`, `crew.update_members` or `crew.fork`), the token a `crew.fork` sent mapped to its copy's id (1.5) and, since 1.2, `"crew_member:<library member id>": <copy member id>` for each member of a copy `activity.set_crew` made, dropped when a later op in the set replaces the copy's roster; a copy made by `crew.update_members` reports none, since that op replaces the copy's roster at once, so `created` names only rows that still exist; `deleted`, `[{index, kind, id, cascade}]`, where an activity's `cascade` lists its `child_activities`, `components` and `steps`, the `element_ids` and `item_ids` whose links went with it and a count of `package_members`, and an element's lists its `quantities` (a count) and the `activities` it was linked to; `warnings`, plain strings -- a library crew's copy note, then the link and spread warnings of every activity an activity op named (`activity <id>: ...`); `totals`, `{before, after}`, each `{bid_total, total_estimated_cost, markup_total, bid_totals}`; when a package op ran (1.8), `packages`, `{"<package id>": {before, after}}`, each package a package op touched with its `total_cost` before and after, absent otherwise; and, when one was sent, `request_id` echoed and `replayed`. A package op reports in `before` and `after` what it wrote: `package.update` the fields it sent, `package_member.add` after `package_id` and the source under its `member_type` (`estimate_item` or `assembly`), `package_member.move` `package_id` before and after, and `package_member.remove` `package_id` before.
 
 ## 4. Rules every surface honours
 
@@ -734,9 +766,11 @@ The goldens are checked in beside this document:
 
 **No scenario yet:** `activity.set_links`, `activity.set_spread`,
 `bid_totals.set`, `element.create`, `element.delete`, `element.update`,
-`section.delete`, `section.upsert`, `step.move` -- HeavyBook's reader emits
-none of the first eight: its book does not bind sections, bid totals, an
-element's own fields, links or spreads. It sends `step.move` for a step cut
+`section.delete`, `section.upsert`, `step.move`, `package.update`,
+`package_member.add`, `package_member.move`, `package_member.remove` --
+HeavyBook's reader emits none of the first eight, nor the package ops (1.8):
+its book does not bind sections, bid totals, an element's own fields, links,
+spreads or packages. It sends `step.move` for a step cut
 to another activity (#495), but the golden read model has one stepped
 activity, so no scenario can cut a step to another.
 
