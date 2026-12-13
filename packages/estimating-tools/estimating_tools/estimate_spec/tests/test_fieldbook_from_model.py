@@ -407,3 +407,27 @@ def test_an_excluded_items_unbalance_is_not_in_the_price():
     doc = X.payload()
     doc["items"][0].update(scope="excluded", unbalance_amount="100.00")
     assert "unbalance" not in from_model(doc)["items"][0]
+
+
+
+@pytest.mark.parametrize("edit, says", [
+    (lambda e: e.update(markup_amount="5000.00"), "markup amount of 5,000.00 (markup_amount)"),
+    (lambda e: e["totals"].update(indirect_cost="3000.00"),
+     "indirect cost of 3,000.00 (indirect_cost)"),
+], ids=["markup_amount", "indirect_cost"])
+def test_a_flat_markup_or_indirect_cost_is_refused(edit, says):
+    """BidSheet.ai spreads both over every item's bid; fieldbook's Bid Form
+    has no row for either, so it priced item 1 at its bare 1,520.00 (#532)."""
+    doc = X.payload()
+    edit(doc["estimate"])
+    X.price_markup(doc)
+    with pytest.raises(FromModelError, match="HeavyBook") as exc:
+        from_model(doc)
+    assert says in str(exc.value)
+
+
+def test_a_percentage_markup_alone_still_builds():
+    doc = X.payload()
+    doc["estimate"]["markup_percentage"] = "10.00"
+    X.price_markup(doc)
+    assert from_model(doc)["markup"]["overhead"]["labor"] == 0.1

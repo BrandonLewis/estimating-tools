@@ -81,7 +81,7 @@ def _version(text: str) -> tuple:
 
 def test_the_server_tables_hold_the_catalogue_the_document_describes():
     t = _tables()
-    assert len(t["ops"]) == 27
+    assert len(t["ops"]) == 31
     assert t["max_ops"] == 5000
     assert re.fullmatch(r"[0-9a-f]{40}", t["bidmanager_commit"])
 
@@ -120,7 +120,7 @@ def test_the_transport_table_names_the_client_s_endpoints_and_the_mcp_tools():
     assert set(rows) == {"Read", "Apply"}
     assert "`GET /api/estimates/{id}/workbook/`" in rows["Read"][1]
     assert "`POST /api/estimates/{id}/workbook/apply/`" in rows["Apply"][1]
-    assert "`get_estimate_workbook(estimate_id, item_ids=None)`" in rows["Read"][2]
+    assert "`get_estimate_workbook(estimate_id, item_ids=None, include=None)`" in rows["Read"][2]
     assert ("`apply_estimate_workbook_changes(estimate_id, ops, dry_run=True, request_id=None, "
             "contract_version=None)`" in rows["Apply"][2])
     assert "`Authorization: Token <token>`" in section(1)
@@ -130,7 +130,7 @@ def test_the_transport_table_names_the_client_s_endpoints_and_the_mcp_tools():
 
 
 #: Part 2's names for kinds whose fingerprint function is named otherwise.
-FINGERPRINT_KIND = {"element quantity": "quantity"}
+FINGERPRINT_KIND = {"element quantity": "quantity", "package member": "package_member"}
 
 
 def test_the_identity_table_matches_the_fingerprint_functions_by_kind():

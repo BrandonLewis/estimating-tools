@@ -1,11 +1,13 @@
 {
- "bidmanager_commit": "aa0fe65fc0da0a907acc0647c23503cac9f72575",
+ "bidmanager_commit": "98dd76bf5ac1b715f41a9419bd357e6627ae1212",
  "fingerprints": {
   "activity": "activity_v",
   "crew": "crew_v",
   "element": "element_v",
   "estimate": "estimate_v",
   "item": "item_v",
+  "package": "package_v",
+  "package_member": "member_v",
   "quantity": "quantity_v",
   "resource": "resource_v",
   "section": "section_v",
@@ -97,6 +99,26 @@
   "item.update": {
    "creates": false,
    "kind": "item",
+   "needs_v": true
+  },
+  "package.update": {
+   "creates": false,
+   "kind": "package",
+   "needs_v": true
+  },
+  "package_member.add": {
+   "creates": true,
+   "kind": "package_member",
+   "needs_v": false
+  },
+  "package_member.move": {
+   "creates": false,
+   "kind": "package_member",
+   "needs_v": true
+  },
+  "package_member.remove": {
+   "creates": false,
+   "kind": "package_member",
    "needs_v": true
   },
   "resource.create": {
@@ -192,6 +214,12 @@
   "element.create": [
    "name"
   ],
+  "package_member.add": [
+   "package_id"
+  ],
+  "package_member.move": [
+   "package_id"
+  ],
   "resource.create": [
    "activity_id"
   ],
@@ -215,6 +243,7 @@
   "bid_totals.set",
   "crew.update_members",
   "element.delete",
+  "package_member.remove",
   "resource.delete",
   "section.delete",
   "section.upsert",
@@ -315,6 +344,19 @@
    "scope_note",
    "section_id",
    "unbalance_amount"
+  ],
+  "package.update": [
+   "assigned_to_id",
+   "notes",
+   "status"
+  ],
+  "package_member.add": [
+   "activity_id",
+   "estimate_item_id",
+   "package_id"
+  ],
+  "package_member.move": [
+   "package_id"
   ],
   "resource.create": [
    "activity_code_id",

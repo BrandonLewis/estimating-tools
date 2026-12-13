@@ -8,6 +8,7 @@ directory swap and an atomic shim rewrite are not observable in a mock.
 """
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -990,3 +991,81 @@ def test_the_wheel_cache_drops_old_files_the_lock_does_not_name(home, tmp_path, 
     pr.fetch_locked_wheels(str(_locked_plugin(tmp_path, b"wheel")))
     assert sorted(p.name for p in cache.iterdir()) == sorted([current.name, recent.name]), (
         "an old wheel the lock no longer names goes; the current one and a recent one stay")
+
+
+
+# ---- concurrent writers (both plugins' SessionStart hooks) -------------------
+
+def _leftovers(directory: Path) -> list:
+    return sorted(p.name for p in directory.iterdir() if p.name.endswith(".tmp"))
+
+
+def test_two_hooks_writing_the_state_at_once_both_succeed(home, monkeypatch):
+    """estimating-core's hook failed with ENOENT on `state.json.tmp ->
+    state.json`: both hooks wrote through one fixed temp name, and the other
+    hook's replace consumed it first. Force that interleaving: the other
+    writer's whole write lands between this one's temp write and its replace."""
+    real_replace = os.replace
+    interleaved = []
+
+    def replace(src, dst):
+        if not interleaved:
+            interleaved.append(src)
+            pr.write_state({"runtime": "from-the-other-hook"})
+        real_replace(src, dst)
+
+    monkeypatch.setattr(pr.os, "replace", replace)
+    pr.write_state({"runtime": "from-this-hook"})
+    assert interleaved
+    assert json.loads(pr.state_file().read_text(encoding="utf-8")) == {
+        "runtime": "from-this-hook"}
+    assert _leftovers(pr.state_file().parent) == []
+
+
+def test_many_concurrent_state_writes_leave_valid_json_and_no_temp_files(home):
+    import threading
+    errors = []
+
+    def writer(n):
+        try:
+            for i in range(50):
+                pr.write_state({"runtime": f"w{n}", "i": i})
+        except Exception as exc:          # the failure the hooks hit
+            errors.append(exc)
+
+    threads = [threading.Thread(target=writer, args=(n,)) for n in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == []
+    state = json.loads(pr.state_file().read_text(encoding="utf-8"))
+    assert state["runtime"] in {"w0", "w1", "w2", "w3"} and state["i"] == 49
+    assert _leftovers(pr.state_file().parent) == []
+
+
+def test_a_failed_write_leaves_no_temp_file(home, monkeypatch):
+    monkeypatch.setattr(pr.os, "replace",
+                        lambda *a: (_ for _ in ()).throw(OSError("disk full")))
+    with pytest.raises(OSError):
+        pr.write_state({"runtime": "x"})
+    assert _leftovers(pr.state_file().parent) == []
+
+
+def test_shims_and_the_ready_marker_use_their_own_temp_files(home, monkeypatch):
+    """The same race applies to every fixed `.tmp` name the hooks share: the
+    shims, the vendored module and `.ready`."""
+    rt = pr.build_runtime(sys.executable, "py-test", [])
+    seen = []
+    real_replace = os.replace
+    monkeypatch.setattr(pr.os, "replace",
+                        lambda src, dst: seen.append(Path(src).name) or real_replace(src, dst))
+    pr.write_python_shim(rt)
+    pr._mark_ready(rt)
+    pr.vendor_self()
+    assert len(seen) == len(set(seen)) >= 3
+    assert all(n.startswith(".") and n.endswith(".tmp") for n in seen)
+    shim = pr.bin_dir() / "est-python"
+    assert os.access(shim, os.X_OK) or pr.WINDOWS
+    assert b"\r" not in shim.read_bytes()
+    assert _leftovers(pr.bin_dir()) == [] and _leftovers(rt) == []
