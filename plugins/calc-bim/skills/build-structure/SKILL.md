@@ -126,7 +126,8 @@ bare-earth). Judgment rules, hard-won on a live bridge bid:
   reported removed volume as a check, not a pay quantity.
 - **Terrain is reference geometry** — no pay code, no Qto, SurveyGrade
   False; provenance (source, work-unit vintage, quality level, applied
-  datum shift) rides the element as `Pset_BimforgeTerrain`.
+  datum shift) rides the element as `BIMForge_Terrain` (named
+  `Pset_BimforgeTerrain` before bimforge 0.1.136).
 - **Heavy deps are optional.** Pillow/laspy/trimesh degrade with a logged
   message; they are the `terrain` extra, installed the same way `solids` is
   (see Prerequisites). A failed

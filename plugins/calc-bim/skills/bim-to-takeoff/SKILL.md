@@ -27,8 +27,11 @@ see the **Setup** block above.
 1. **Confirm the pay basis per cost code.** Start from the shipped
    `takeoff_map.example.yaml` (written by `~/.estimating/bin/est-bim sample --with-configs`).
    For each classification code present in the IFC, set:
-   - `measure`: which quantity to sum — area (`GrossArea`/`NetArea`),
-     volume (`GrossVolume`/`NetVolume`), length (`Length`/`Perimeter`), or `Count`
+   - `measure`: which quantity to sum — area (`GrossArea`/`NetArea`; a wall's
+     is `GrossFootPrintArea`), volume (`GrossVolume`/`NetVolume`), length
+     (`Length`/`Perimeter`), weight (`Weight` on a rebar), or `Count`. Since
+     bimforge 0.1.136 these are the names in each class's standard Qto set;
+     `bimforge/bim/contract/qto_moves.json` maps the old ones
    - `unit`: the pay unit — auto-converted from SI. The recognized unit set
      per measure lives in `docs/ifc-takeoff-contract.md`'s "Pay-unit
      conversion" table, which GOVERNS — an inline copy here already went
@@ -124,7 +127,7 @@ black = model value or formula):
 | Q | CF (model) | `GrossVolume` from Qto, in CF |
 | R | CF (L×W×H×Qty) | formula: the hand check |
 | S | Δ box vs model | formula: `R / Q − 1` — non-zero when the solid is not a box (battered, skewed, voided) |
-| T, U | Area SF, Weight LB | `GrossArea` / `GrossWeight` from Qto |
+| T, U | Area SF, Weight LB | the element's area / weight from its standard Qto set (`GrossArea`, a wall's `GrossFootPrintArea`; a rebar's `Weight`) |
 | V–X | Top SF, Soffit SF, Side SF | the SFCA face split of the tessellation (`\|nz\| > 0.85` top/soffit, else side on the true slope) |
 | Y, Z | Form sides (1/0), Form soffit (1/0) | inputs (blue), defaulted by IFC class: footings, walls, columns, railings → sides; CIP slabs and beams → sides + soffit; precast, coverings, earthworks, pavements, rebar, proxies, geographic → none |
 | AA | Pay qty | formula in the map's pay unit for the code's measure (CY = `CY`, CF, SF = `Area SF`, SY = SF/9, LF = `L × Qty`, EA = `Qty`, LB, TON = LB/2000); a code with plural `measures:` uses its first entry |
@@ -157,9 +160,14 @@ pays nothing and is reported on stderr as a review note.
   `IfcClassification` naming the system, e.g. `BidSchedule`), associated to
   its products by one `IfcRelAssociatesClassification`.
 - Quantities: an `IfcElementQuantity` per product (via
-  `IfcRelDefinesByProperties`) whose member **names** are the interface —
-  `GrossArea`/`NetArea` (m²), `GrossVolume`/`NetVolume` (m³),
-  `Length`/`Perimeter`/`Width`/`Height` (m), `Count` — all **SI**.
+  `IfcRelDefinesByProperties`): the class's buildingSMART standard set
+  (`Qto_WallBaseQuantities`, `Qto_FootingBaseQuantities`, ...) and
+  `BIMForge_BaseQuantities`, whose member **names** are the interface —
+  `GrossArea`/`NetArea` (a wall's `GrossFootPrintArea`; IFC4
+  `GrossFootprintArea`) (m²), `GrossVolume`/`NetVolume` (m³),
+  `Length`/`Perimeter`/`Width`/`Height` (m), `Weight` (kg, a rebar's),
+  `Count` — all **SI**. bimforge 0.1.136 stopped writing the old
+  `Qto_BaseQuantities` / `Qto_TakeoffBaseQuantities`.
 - Section types derive from the IFC class (`IfcSlab`→decks,
   `IfcWall`→walls, name containing `wing`→wing_wall, `IfcFooting`→footing,
   `IfcPile`→pile); unclassified elements are counted and warned, never

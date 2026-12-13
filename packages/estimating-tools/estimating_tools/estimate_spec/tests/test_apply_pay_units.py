@@ -81,6 +81,30 @@ def test_a_weight_line_carries_the_model_weight(fieldbook):
     assert line["model_qty"] == pytest.approx(1.0)
 
 
+# bimforge 0.1.136 (M.17) moved quantities into each class's standard Qto set:
+# a rebar's weight is now `Weight` and a wall's area `GrossFootPrintArea`
+# (IFC4 spells it `GrossFootprintArea`), where 0.1.135 gave GrossWeight and
+# GrossArea (bimforge/bim/contract/qto_moves.json).
+
+@pytest.mark.parametrize("unit, qty", [("LB", 2000.0), ("TON", 1.0)])
+def test_a_rebar_weight_under_its_standard_name_carries_the_model_weight(fieldbook, unit, qty):
+    el = {"name": "HW1 headwall reinforcing a #5", "section_type": "other", "count": 1,
+          "measure": "Weight", "value_si": 2000 * LB}
+    line, note = element_to_line(el, fieldbook, unit)
+    assert note is None
+    assert line["weight_lb"] == pytest.approx(2000.0)
+    assert line["model_qty"] == pytest.approx(qty)
+
+
+@pytest.mark.parametrize("measure", ["GrossFootPrintArea", "GrossFootprintArea"])
+@pytest.mark.parametrize("unit, qty", [("SF", 1080.0), ("SY", 120.0)])
+def test_a_wall_footprint_area_converts_to_its_pay_unit(fieldbook, measure, unit, qty):
+    el = {"name": "Stem", "section_type": "wall", "count": 1, "length_ft": 90.0,
+          "width_ft": 12.0, "measure": measure, "value_si": 1080 * FT ** 2}
+    line, _ = element_to_line(el, fieldbook, unit)
+    assert line["model_qty"] == pytest.approx(qty)
+
+
 def test_a_linear_line_without_a_length_says_what_is_missing(fieldbook):
     el = {"name": "Rail", "section_type": "other", "count": 1, "length_ft": None,
           "measure": "Length", "value_si": None}
