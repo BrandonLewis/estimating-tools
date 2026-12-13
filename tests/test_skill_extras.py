@@ -1,7 +1,7 @@
 """A skill that runs a CLI needing an on-demand extra installs that extra first.
 
 The shared runtime installs each wheel with its BASE extras only
-(`plugin_runtime.BASE_EXTRAS`: bimforge[bim,draw], estimating_tools[plugin-core]).
+(`plugin_runtime.BASE_EXTRAS`: bimforge[bim,draw,ids], estimating_tools[plugin-core]).
 Anything else arrives on first use through `~/.estimating/bin/ensure-extra`.
 So a skill that runs a command importing a non-base extra, and never runs
 `ensure-extra` for it, fails in every session with ModuleNotFoundError.

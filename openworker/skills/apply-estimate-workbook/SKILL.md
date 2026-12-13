@@ -298,8 +298,9 @@ The CLI prints `apply failed: <message>`, then for a refused op
 `op <n> came from <sheet> row <row>` (a deleted row prints as `<sheet> (a
 deleted row)`). You never map an op index yourself. Relay what it prints:
 
-- **Conflicts** (`conflict: ...` lines): a row changed in BidSheet.ai since the
-  book was last synced. To keep the book, refresh it (above): it shows each
+- **Conflicts** (`conflict: <sheet> row <n> -- <kind> <id> changed in BidSheet.ai ...`
+  lines, one per row): a row changed in BidSheet.ai since the book was last synced. Relay
+  each line's sheet and row. To keep the book, refresh it (above): it shows each
   row changed on both sides; the estimator restores those cells, refreshes,
   retypes and applies again. A conflict can name a row the estimator did not
   edit: one renumbered to make room for an inserted row (its note is in the

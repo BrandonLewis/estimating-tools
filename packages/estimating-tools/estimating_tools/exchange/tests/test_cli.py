@@ -350,17 +350,60 @@ def test_apply_with_no_changes_sends_nothing(monkeypatch, tmp_path, capsys):
     assert "no changes" in capsys.readouterr().out
 
 
-def test_apply_conflict_maps_op_index_to_the_row(monkeypatch, tmp_path, capsys):
+def test_a_refused_op_maps_its_op_index_to_the_row(monkeypatch, tmp_path, capsys):
+    """A 400 names the refused op at the top level."""
     path, row = _edited_book(tmp_path)
 
     def refuse(*a, **k):
-        raise client.ClientError("BidSheet.ai refused (409): row changed", status=409,
-                                 body={"error": "row changed", "op_index": 0})
+        raise client.ClientError("BidSheet.ai refused (400): bad value", status=400,
+                                 body={"error": "bad value", "op_index": 0})
 
     monkeypatch.setattr(client, "apply", refuse)
     assert cli.main(["apply", str(path)]) == 3
     err = capsys.readouterr().err
-    assert "row changed" in err and f"row {row}" in err
+    assert "bad value" in err and f"op 0 came from" in err and f"row {row}" in err
+
+
+def _conflict_body(conflicts):
+    """BidSheet.ai's 409 as ``estimate_workbook_apply.ConflictError`` and the
+    view send it: ``{error, conflicts}``, with no top-level ``op_index``."""
+    label = ", ".join(f"op {c['op_index']} ({c['kind']} {c['ref']})" for c in conflicts)
+    return {"error": f"Rows changed since the export: {label}", "conflicts": conflicts}
+
+
+def test_each_conflict_names_its_book_row(monkeypatch, tmp_path, capsys):
+    """Roadmap 1.12 (a): a 409 carries op_index on each conflict only, so the
+    rows were never named."""
+    path, row = _edited_book(tmp_path)
+    ops = hb_pack.pack().read(path).change_set.ops
+    body = _conflict_body([{"op_index": 0, "ref": ops[0]["ref"],
+                            "kind": ops[0]["op"].split(".")[0]}])
+
+    def refuse(*a, **k):
+        raise client.ClientError("BidSheet.ai refused (409): " + body["error"], status=409,
+                                 body=body, sent=True)
+
+    monkeypatch.setattr(client, "apply", refuse)
+    assert cli.main(["apply", str(path), "--commit"]) == 3
+    err = capsys.readouterr().err
+    line = next(ln for ln in err.splitlines() if ln.strip().startswith("conflict:"))
+    assert f"row {row}" in line and "(op 0)" in line and "changed in BidSheet.ai" in line
+    assert "est-estimate refresh" in err and "nothing was applied" in err
+    assert "came from" not in err and "outcome is unknown" not in err
+
+
+def test_a_conflict_the_book_does_not_map_still_says_what_changed(monkeypatch, tmp_path,
+                                                                  capsys):
+    path, _ = _edited_book(tmp_path)
+    body = _conflict_body([{"op_index": 99, "ref": 7, "kind": "crew", "copy_id": 12}])
+
+    def refuse(*a, **k):
+        raise client.ClientError("BidSheet.ai refused (409)", status=409, body=body, sent=True)
+
+    monkeypatch.setattr(client, "apply", refuse)
+    assert cli.main(["apply", str(path)]) == 3
+    err = capsys.readouterr().err
+    assert "a row this book does not map -- crew 7 (this estimate's copy is crew 12)" in err
 
 
 def test_apply_commit_unknown_outcome_tells_the_user_how_to_replay(monkeypatch, tmp_path,
