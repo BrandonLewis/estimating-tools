@@ -348,8 +348,12 @@ def _istext(args, here):
 
 def _trim(args, here):
     """Excel's TRIM: the text with no spaces at either end and every run of
-    spaces inside cut to one. Only the space character (32) is trimmed."""
-    text = to_text(scalar(args[0]))
+    spaces inside cut to one. Only the space character (32) is trimmed. An
+    error, including one reached through a cell, is the result."""
+    v = scalar(args[0])
+    if isinstance(v, Err):
+        return v
+    text = to_text(v)
     return " ".join(part for part in text.split(" ") if part)
 
 

@@ -91,3 +91,6 @@ def test_trim_cuts_spaces_as_excel_does():
     assert calc("=TRIM(A1)", A1=" DAY") == "DAY"
     assert calc("=TRIM(A1)", A1=5) == "5"
     assert calc("=TRIM(1/0)") == V.DIV0
+    # an error reached through a cell is the result, as in Excel
+    assert calc("=TRIM(A1)", A1="=1/0") == V.DIV0
+    assert calc("=TRIM(A1)", A1="=NA()") == V.NA

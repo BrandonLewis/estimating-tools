@@ -180,21 +180,25 @@ _KG_PER_LB = 0.45359237
 #: The measured block's Unit dropdown (vocabulary.yaml, units.yaml).
 _DROPDOWN_UNITS = ("CY", "CUYD", "CF", "CUFT", "SF", "SQFT", "SY", "SQYD", "LF", "LNFT",
                    "LB", "LBS", "TON", "EA", "LS")
+#: An element's weight measure. bimforge 0.1.136 (M.17) writes a rebar's as
+#: ``Weight`` (Qto_ReinforcingElementBaseQuantities); 0.1.135 and older wrote
+#: ``GrossWeight`` (bimforge/bim/contract/qto_moves.json).
+_WEIGHT_MEASURES = ("GrossWeight", "NetWeight", "Weight")
+#: An element's area measure. bimforge 0.1.136 writes a wall's as
+#: ``GrossFootPrintArea`` (IFC4: ``GrossFootprintArea``) where 0.1.135 wrote
+#: ``GrossArea``.
+_AREA_MEASURES = ("GrossArea", "NetArea", "GrossFootPrintArea", "GrossFootprintArea")
 #: (element measure, canonical pay unit) -> SI value to the pay unit.
 _SI_TO_PAY = {
     ("GrossVolume", "CY"): lambda v: v / _M_PER_FT ** 3 / 27,
     ("NetVolume", "CY"): lambda v: v / _M_PER_FT ** 3 / 27,
     ("GrossVolume", "CF"): lambda v: v / _M_PER_FT ** 3,
     ("NetVolume", "CF"): lambda v: v / _M_PER_FT ** 3,
-    ("GrossArea", "SF"): lambda v: v / _M_PER_FT ** 2,
-    ("NetArea", "SF"): lambda v: v / _M_PER_FT ** 2,
-    ("GrossArea", "SY"): lambda v: v / _M_PER_FT ** 2 / 9,
-    ("NetArea", "SY"): lambda v: v / _M_PER_FT ** 2 / 9,
+    **{(m, "SF"): (lambda v: v / _M_PER_FT ** 2) for m in _AREA_MEASURES},
+    **{(m, "SY"): (lambda v: v / _M_PER_FT ** 2 / 9) for m in _AREA_MEASURES},
     ("Length", "LF"): lambda v: v / _M_PER_FT,
-    ("GrossWeight", "LB"): lambda v: v / _KG_PER_LB,
-    ("NetWeight", "LB"): lambda v: v / _KG_PER_LB,
-    ("GrossWeight", "TON"): lambda v: v / _KG_PER_LB / 2000,
-    ("NetWeight", "TON"): lambda v: v / _KG_PER_LB / 2000,
+    **{(m, "LB"): (lambda v: v / _KG_PER_LB) for m in _WEIGHT_MEASURES},
+    **{(m, "TON"): (lambda v: v / _KG_PER_LB / 2000) for m in _WEIGHT_MEASURES},
     ("Count", "EA"): lambda v: v,
 }
 #: What the measured block's Qty formula reads for a non-volume pay unit.
@@ -252,7 +256,7 @@ def element_to_line(el: dict, pack=None, uom=None) -> tuple[dict, str | None]:
         if width is not None:
             line["width"] = round(width, 4)
         measure, value_si = el.get("measure"), el.get("value_si")
-        if measure in ("GrossWeight", "NetWeight") and value_si is not None:
+        if measure in _WEIGHT_MEASURES and value_si is not None:
             line["weight_lb"] = round(float(value_si) / _KG_PER_LB, 1)
         convert = _SI_TO_PAY.get((measure, pay))
         if convert and value_si is not None:
