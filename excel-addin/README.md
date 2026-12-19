@@ -8,6 +8,9 @@ The Read back tab accepts a workbook built with fieldbook or with an org pack th
 `derived_from: fieldbook`. The copied command does not name the pack, so run it where the org profile
 that names the pack is set (`ESTIMATING_PROFILES`), or add `--format <pack directory>` to it.
 
+For an exchange book (see [Adapters and detection](#adapters-and-detection)), Read back hands out
+`est-estimate apply "<book>"`, a dry run. Add `--commit` to apply.
+
 ## Layout
 
 - `core/`: pure logic, with no Office.js. Unit-tested with `node --test`.
@@ -15,6 +18,8 @@ that names the pack is set (`ESTIMATING_PROFILES`), or add `--format <pack direc
     turn whether the open workbook is its own.
   - `packs/`: one adapter per workbook family. `packs/fieldbook.js` reads the workbooks
     `est-estimate build` stamps.
+  - `packs/exchange/`: the declaration-driven adapter (`layout.js`, `items.js`, `insert.js`,
+    `readback.js`, `index.js`). It serves HeavyBook and any pack that stamps its books.
   - `heuristic.js`: the parser for hand-built workbooks, used when no adapter claims the workbook.
   - `rows.js` and `readback-common.js`: helpers every pack shares.
   - `stamp.js`, `blocks.js`, `insert.js`, `items.js`, `checks.js` and `readback.js` only re-export
@@ -29,6 +34,46 @@ that names the pack is set (`ESTIMATING_PROFILES`), or add `--format <pack direc
 - `site/`: the static store pages published with the add-in (`privacy.html`, `support.html`, `terms.html`).
 - `scripts/`: `package.py`, which lays out a versioned site build, and `make_icons.py`, which draws
   the generic icons.
+
+## Adapters and detection
+
+`panes/main.js` registers two adapters, `ADAPTERS = [fieldbook, exchange]`, and `adapter.js`'s `pick`
+asks each in turn.
+
+- **fieldbook** claims the workbooks `est-estimate build` stamps for fieldbook.
+- **exchange** claims a book whose `exchange.stamp` defined name (`_wb!A1`) parses and names a
+  usable pack. The stamp holds the pack's declaration, and the adapter lays out every tab from it.
+  The `estimate_format` property matters only when there is no stamp: a format of "heavybook" or
+  "heavycivil" then claims the book, as "bad". The book is also "bad" when:
+  - the stamp is not text, not JSON, or not an object (a stamp cut off at Excel's cell limit);
+  - the stamp names no pack, or carries no declaration;
+  - the pack declares no `navigator.items` and the add-in has no default for it (it has one for
+    HeavyBook only);
+  - the book has only the old `hc.layout` cell and no stamp, and its format is absent or one of the
+    two words above. A book with another pack's format is not claimed ("no").
+
+  A "bad" book shows a message to rebuild it with `est-estimate build --pack heavybook`. A stamp
+  newer than the add-in knows is reported as newer.
+- A workbook neither adapter claims falls to `heuristic.js`.
+
+### What a pack provides
+
+An exchange pack's declaration has a `navigator` section. The add-in reads these keys, and a pack
+needs no JavaScript:
+
+- `items`: `{sheet, code, description, total}`, the Cost Report columns the Items tree reads. For
+  HeavyBook, keys the declaration omits fall back to the add-in's defaults, so books built before
+  the declaration named them still open. Any other pack must declare `items`.
+- `tables.checks`: `{sheet, name, columns}`, with the tab the table is on and its eight column keys
+  (kind, code, description, measure, excel, server, difference, status). The Checks tab lists them.
+  Without `sheet` there is no Checks tab. For HeavyBook the columns default, as `items` does; for
+  any other pack, no `columns` means no Checks tab.
+- `templates`: the prototype rows on the hidden `_templates` sheet. The Insert tab offers one button
+  per template and copies the rows with Excel's own copy, so read-back accepts them. No templates, no
+  Insert tab.
+- `statuses`: the words (`pass`, `fail`, `info`) a Checks status cell starts with. They decide each
+  check's colour and which items show as failing.
+- `cells`: the cells the pack names. The layout carries them, but no tab reads them yet.
 
 ## Develop
 
@@ -113,8 +158,12 @@ each platform's results, step by step, in the PR.
 1. **Build the sample.**
 
    ```bash
-   est-estimate build packages/estimating-tools/estimating_tools/estimate_spec/packs/fieldbook/examples/demo-pipeline.estimate.yaml -o sample.xlsx
+   est-estimate build packages/estimating-tools/estimating_tools/estimate_spec/packs/fieldbook/examples/demo-pipeline.estimate.yaml \
+     --format packages/estimating-tools/estimating_tools/estimate_spec/packs/fieldbook -o sample.xlsx
    ```
+
+   `--format` pins the fieldbook pack. Without it, a machine whose `ESTIMATING_PROFILES` names an org
+   pack builds the example with that pack, which refuses the example's markup by cost type.
 
 2. **Open it.** Open `sample.xlsx` and the pane. The pane shows the tabs Items, Checks, Codes,
    Insert and Read back, and "fieldbook pack" under the name.

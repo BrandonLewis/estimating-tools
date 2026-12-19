@@ -45,5 +45,6 @@ export function renderItems(root, app, x) {
       h("colgroup", {}, h("col", { style: "width:3.6em" }), h("col", { class: "c-descr" }), h("col", { style: "width:8em" })),
       h("thead", {}, h("tr", {}, h("th", {}, "Item"), h("th", { class: "c-descr" }, "Description"), h("th", { class: "num" }, "Cost"))),
       h("tbody", {}, body)),
-    h("p", { class: "muted" }, "Click an item to open its sheet; double-click, Enter or Space goes to its total. Grey rows are typed values, not links."));
+    h("p", { class: "muted" }, app.state?.adapter?.itemsHint?.(app.state.layout)
+      ?? "Click an item to open its sheet; double-click, Enter or Space goes to its total. Grey rows are typed values, not links."));
 }

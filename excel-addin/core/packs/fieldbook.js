@@ -202,7 +202,7 @@ export function readiness({ layout, dirty, untagged, tooLarge = [] }) {
 // into the shell command. No path separators, so a name cannot escape into
 // another directory either.
 const SAFE_SPEC = /^[\p{L}\p{N} _.\-()#&,+']+\.ya?ml$/u;
-const SAFE_WORKBOOK = /^[\p{L}\p{N} _.\-()#&,+']+$/u;
+export const SAFE_WORKBOOK = /^[\p{L}\p{N} _.\-()#&,+']+$/u;
 
 /** The read-back command, or null when a name is not safe to interpolate. */
 export function command(specName, workbookName) {
