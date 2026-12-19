@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "estimating_tools"
-version = "0.1.105"
+version = "0.1.106"
 description = "Deterministic construction estimating and engineering tools."
 readme = "README.md"
 license = "Apache-2.0"
@@ -105,6 +105,6 @@ exclude = [
 "estimating_tools.quotes.intake" = ["prompts/*.md", "schemas/*.json"]
 "estimating_tools.importers" = ["schema/*.json"]
 "estimating_tools.artifact_app" = ["*.html"]
-"estimating_tools.live_pages" = ["*.html"]
+"estimating_tools.live_pages" = ["*.html", "*.js"]
 "estimating_tools.exchange" = ["schema/*.json"]
 "estimating_tools.addin" = ["*.tmpl", "assets/*.svg", "assets/*.png"]

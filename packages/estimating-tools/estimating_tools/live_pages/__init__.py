@@ -27,7 +27,6 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from importlib import resources
 from pathlib import Path
 
 #: The connector display name claude.ai gives the BidSheet.ai MCP. A viewer's
@@ -53,6 +52,8 @@ class LivePage:
     tools: tuple[str, ...]
     #: The hash route that deep-links to one record, with ``{id}`` for its id.
     deep_link: str | None = None
+    #: The page offers file downloads, so the publish must declare ``downloads``.
+    downloads: bool = False
 
 
 PAGES: dict[str, LivePage] = {
@@ -67,6 +68,20 @@ PAGES: dict[str, LivePage] = {
         icon="ledger",
         tools=("list_estimates", "get_estimate_workbook", "apply_estimate_workbook_changes"),
         deep_link="#estimate-{id}",
+    ),
+    "estimate-schedule": LivePage(
+        name="estimate-schedule",
+        template="estimate_schedule.html",
+        title="Estimate Schedule",
+        description=(
+            "An editable schedule Gantt of a BidSheet.ai estimate: drag, "
+            "recompute, review and save the schedule live, as the viewer, "
+            "and export it."
+        ),
+        icon="calendar",
+        tools=("list_estimates", "get_estimate_workbook", "apply_estimate_workbook_changes"),
+        deep_link="#estimate-{id}",
+        downloads=True,
     ),
 }
 
@@ -84,10 +99,14 @@ def get_page(name: str) -> LivePage:
         ) from None
 
 
+def _package_dir() -> Path:
+    return Path(__file__).resolve().parent
+
+
 def template_text(name: str) -> str:
     """The page's template, placeholders intact."""
     page = get_page(name)
-    return resources.files(__package__).joinpath(page.template).read_text(encoding="utf-8")
+    return (_package_dir() / page.template).read_text(encoding="utf-8")
 
 
 def check_server(server: str) -> str:
@@ -99,19 +118,65 @@ def check_server(server: str) -> str:
     return server
 
 
+#: ``/*__INLINE:name.js__*/`` in a template is replaced by that module.
+_INLINE_RE = re.compile(r"/\*__INLINE:(.*?)__\*/")
+_MODULE_FILE_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*\.js$")
+_EXPORT_DECL_RE = re.compile(r"^export (?:async\s+)?(?:function\*?|const|let|class)\s+([A-Za-z_$][\w$]*)", re.M)
+
+
+def _inline_module(fname: str) -> str:
+    """The module as an IIFE exposing its exports as one PascalCase const.
+
+    One name per export statement: a multi-declarator ``export const a = 1, b = 2``
+    would expose only ``a``. The modules don't use that form, and
+    test_inlined_modules_expose_every_export holds each to node's own export list.
+    """
+    if not _MODULE_FILE_RE.match(fname):
+        raise LivePageError(f"inline marker names {fname!r}, which is not a plain module file name")
+    path = _package_dir() / fname
+    if not path.is_file():
+        raise LivePageError(f"inline marker names {fname!r}, which is not a file in live_pages/")
+    body = path.read_text(encoding="utf-8")
+    if re.search(r"^\s*import\b", body, re.M):
+        raise LivePageError(f"{fname}: imports cannot be inlined")
+    if re.search(r"^\s*export\s+default\b", body, re.M):
+        raise LivePageError(f"{fname}: export default cannot be inlined")
+    if re.search(r"^\s*export\s*\{", body, re.M):
+        raise LivePageError(f"{fname}: export lists cannot be inlined")
+    names = _EXPORT_DECL_RE.findall(body)
+    if not names:
+        raise LivePageError(f"{fname}: no 'export function/const NAME' declarations to expose")
+    if re.search(r"^export\b", _EXPORT_DECL_RE.sub("", body), re.M):
+        raise LivePageError(f"{fname}: unsupported export form")
+    stripped = re.sub(r"^export ", "", body, flags=re.M)
+    const = "".join(part.capitalize() for part in fname[:-3].split("_"))
+    return f"const {const} = (() => {{\n{stripped}\nreturn {{ {', '.join(names)} }};\n}})();"
+
+
+def _inline_modules(text: str) -> str:
+    markers = _INLINE_RE.findall(text)
+    for fname in set(markers):
+        if markers.count(fname) > 1:
+            raise LivePageError(f"inline marker for {fname!r} appears more than once")
+    return _INLINE_RE.sub(lambda m: _inline_module(m.group(1)), text)
+
+
 def render_page(name: str, server: str = DEFAULT_SERVER) -> str:
     """The publishable HTML: the template with the connector name filled in."""
     check_server(server)
     text = template_text(name)
     if text.count(SERVER_PLACEHOLDER) != 1:
         raise LivePageError(f"template for {name!r} must carry {SERVER_PLACEHOLDER} exactly once")
-    return text.replace(SERVER_PLACEHOLDER, json.dumps(server))
+    return _inline_modules(text.replace(SERVER_PLACEHOLDER, json.dumps(server)))
 
 
 def capabilities(name: str, server: str = DEFAULT_SERVER) -> dict:
     """The ``capabilities`` argument for the Artifact publish."""
     page = get_page(name)
-    return {"mcp": {"servers": [{"server": check_server(server), "tools": list(page.tools)}]}}
+    caps: dict = {"mcp": {"servers": [{"server": check_server(server), "tools": list(page.tools)}]}}
+    if page.downloads:
+        caps["downloads"] = True
+    return caps
 
 
 def publish_plan(name: str, out: Path, server: str = DEFAULT_SERVER) -> dict:

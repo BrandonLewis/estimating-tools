@@ -1,0 +1,39 @@
+{
+  "about": "Start-On pins. Ported cases cite BidManager Projects/tests/test_schedule_network.py and test_schedule_overlay_network.py.",
+  "cases": [
+    {
+      "name": "a pin is Start-On and shifts its successors",
+      "source": "test_schedule_network.py::test_pin_is_start_on_and_shifts_successors",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 2}]}, {"item_id": 2, "segments": [{"key": "c", "duration": 4}]}],
+                "edges": [{"succ": [2, "c"], "pred": [1, "a"], "type": "FS", "lag": 0}],
+                "pins": {"1|a": 10}},
+      "expect": {"cycle": false, "start": {"1|a": 10, "2|c": 12}, "end": {"2|c": 16}, "drv": {"1|a": null, "2|c": "1|a"}}
+    },
+    {
+      "name": "a pin overrides a later predecessor (Start-On ignores it)",
+      "source": "synthetic: apply_network's `if u in pin_offsets: su = pin_offsets[u]`",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 5}]}, {"item_id": 2, "segments": [{"key": "c", "duration": 2}]}],
+                "edges": [{"succ": [2, "c"], "pred": [1, "a"], "type": "FS", "lag": 0}],
+                "pins": {"2|c": 1}},
+      "expect": {"cycle": false, "start": {"1|a": 0, "2|c": 1}, "end": {"2|c": 3}, "drv": {"2|c": null}}
+    },
+    {
+      "name": "a pinned lane segment ignores the lane chain too",
+      "source": "synthetic: the implicit FS 0 lane edge is just another predecessor",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 5}, {"key": "b", "duration": 1}]}, {"item_id": 2, "segments": [{"key": "c", "duration": 1}]}],
+                "edges": [{"succ": [2, "c"], "pred": [1, "b"], "type": "FS", "lag": 0}],
+                "pins": {"1|b": 2}},
+      "expect": {"cycle": false, "start": {"1|a": 0, "1|b": 2, "2|c": 3}}
+    },
+    {
+      "name": "a pin date becomes a working-day offset from the anchor, and propagates",
+      "source": "test_schedule_overlay_network.py::test_pin_propagates_with_anchor",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "form", "duration": 2}, {"key": "pour", "duration": 1}]}],
+                "edges": [{"succ": [1, "pour"], "pred": [1, "form"], "type": "FS", "lag": 0}],
+                "pinDates": {"1|form": "2026-01-12"},
+                "calendar": {"weekdays": [0, 1, 2, 3, 4], "holidays": []},
+                "anchor": "2026-01-05"},
+      "expect": {"cycle": false, "pins": {"1|form": 5}, "start": {"1|form": 5, "1|pour": 7}}
+    }
+  ]
+}

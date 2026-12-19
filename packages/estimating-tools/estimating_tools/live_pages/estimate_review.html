@@ -380,8 +380,9 @@ tr.conflict td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
     });
   }
 
-  // A refused set: conflicts name rows that moved since they were read.
-  function refused(doc) {
+  // A refused set: conflicts name rows that moved since they were read. p is
+  // the plan the refused set was sent under.
+  function refused(doc, p) {
     const conflicts = Array.isArray(doc.conflicts) ? doc.conflicts : [];
     if (conflicts.length) {
       for (const c of conflicts) if (c && c.ref != null) conflicted.add(Number(c.ref));
@@ -389,7 +390,7 @@ tr.conflict td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
         "The page has reloaded them and kept your edits. Check the marked rows, then review again.");
       mcp.invalidate(SERVER, "get_estimate_workbook").catch(() => {});
     } else {
-      const at = doc.op_index != null && plan ? plan.ops[doc.op_index] : null;
+      const at = doc.op_index != null && p ? p.ops[doc.op_index] : null;
       notice("bad", "BidSheet.ai refused the change. Nothing was saved.",
         (at ? `Item ${at.ref}: ` : "") + String(doc.error));
     }
@@ -399,17 +400,22 @@ tr.conflict td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
   async function review() {
     if (!edits.size || phase !== "editing" || !workbook) return;
     conflicted.clear();
-    plan = { ops: buildOps(), requestId: newRequestId(), contractVersion: workbook.contract_version || null, preview: null };
+    const mine = { ops: buildOps(), requestId: newRequestId(), contractVersion: workbook.contract_version || null, preview: null };
+    plan = mine;
     phase = "previewing"; renderChanges();
     try {
       const doc = applyDoc(await apply(true));
-      if (!doc || doc.error) { refused(doc || { error: "No answer from BidSheet.ai." }); return; }
-      plan.preview = doc; phase = "reviewed";
+      // An edit, another Review or another estimate replaced the plan while
+      // this was out: the answer is about a change set no longer under review.
+      if (plan !== mine) return;
+      if (!doc || doc.error) { refused(doc || { error: "No answer from BidSheet.ai." }, mine); return; }
+      mine.preview = doc; phase = "reviewed";
       const warns = Array.isArray(doc.warnings) ? doc.warnings : [];
       notice(warns.length ? "warn" : null, "BidSheet.ai noted something about this change.", warns.join(" "));
     } catch (err) {
+      if (plan !== mine) return;
       const doc = applyDoc(err);
-      if (doc && doc.error) { refused(doc); return; }
+      if (doc && doc.error) { refused(doc, mine); return; }
       const [a, b] = explain(err); notice("bad", a, b); resetPlan();
     } finally {
       renderChanges(); renderRows();
@@ -418,18 +424,21 @@ tr.conflict td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
 
   async function save() {
     if (!plan || !(phase === "reviewed" || phase === "unknown")) return;
+    const mine = plan;
     phase = "saving"; renderChanges(); renderRows();
     try {
       const doc = applyDoc(await apply(false));
-      if (!doc || doc.error) { phase = "editing"; refused(doc || { error: "No answer from BidSheet.ai." }); return; }
-      const n = plan.ops.length;
+      if (plan !== mine) return; // the plan was dropped while the commit was out
+      if (!doc || doc.error) { phase = "editing"; refused(doc || { error: "No answer from BidSheet.ai." }, mine); return; }
+      const n = mine.ops.length;
       edits.clear(); conflicted.clear(); plan = null; phase = "editing";
       notice("ok", `Saved ${n} item${n === 1 ? "" : "s"} to BidSheet.ai.`, doc.replayed ? "BidSheet.ai had already applied this change; it was not applied twice." : "");
       await mcp.invalidate(SERVER, "get_estimate_workbook").catch(() => {});
       await mcp.invalidate(SERVER, "list_estimates").catch(() => {});
     } catch (err) {
+      if (plan !== mine) return;
       const doc = applyDoc(err);
-      if (doc && doc.error) { phase = "editing"; refused(doc); return; }
+      if (doc && doc.error) { phase = "editing"; refused(doc, mine); return; }
       if (["server_unavailable", "upstream_error", "cancelled"].includes(err && err.code)) {
         // Unknown outcome: keep the same ops and request_id for the retry.
         phase = "unknown";

@@ -112,7 +112,10 @@ def freshly_built_wheel(tmp_path_factory):
     and a format-layout assertion over a stale wheel proves nothing about the
     next release. Nothing is written under any dist/.
     """
-    pytest.importorskip("build", reason="`python -m build` is not available here")
+    # `build.__main__`, not `build`: an empty `build/` folder in the working
+    # directory imports as a namespace package `build`, so the guard passed
+    # and `python -m build` then failed (#503).
+    pytest.importorskip("build.__main__", reason="`python -m build` is not available here")
     sys.path.insert(0, str(ROOT / "scripts"))
     from build_plugin_wheel import build_wheel
 

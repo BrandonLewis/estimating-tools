@@ -1,0 +1,19 @@
+{
+  "about": "Baseline network cases: with no edges a lane lays out back-to-back; with edges the network sets every offset. Synthetic ids.",
+  "cases": [
+    {
+      "name": "no edges: back-to-back",
+      "source": "estimate_schedule.py schedule_from_groups lays a lane back-to-back; test_schedule_overlay_network.py::test_no_dependencies_leaves_back_to_back",
+      "model": {"lanes": [{"item_id": 201, "segments": [{"key": "a1", "duration": 5}, {"key": "a2", "duration": 1}, {"key": "a3", "duration": 3}]}],
+                "edges": [], "anchor": null, "calendar": null},
+      "expect": {"cycle": false, "start": {"201|a1": 0, "201|a2": 5, "201|a3": 6}, "end": {"201|a3": 9}}
+    },
+    {
+      "name": "with edges, the network sets every offset",
+      "source": "synthetic: apply_network rewrites every offset",
+      "model": {"lanes": [{"item_id": 201, "segments": [{"key": "a1", "duration": 5}, {"key": "a2", "duration": 1}]}, {"item_id": 202, "segments": [{"key": "b1", "duration": 2}]}],
+                "edges": [{"succ": [202, "b1"], "pred": [201, "a2"], "type": "FS", "lag": 0}]},
+      "expect": {"cycle": false, "start": {"201|a1": 0, "201|a2": 5, "202|b1": 6}}
+    }
+  ]
+}

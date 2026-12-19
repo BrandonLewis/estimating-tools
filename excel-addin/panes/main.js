@@ -3,6 +3,7 @@ import * as X from "./excel.js";
 import { h, replace } from "./view.js";
 import { factRequest, jumpAddress, pick, sourceOf, tabsOf } from "../core/adapter.js";
 import { fieldbook } from "../core/packs/fieldbook.js";
+import { exchange } from "../core/packs/exchange/index.js";
 import { buildIndex, pickIndexSheet, profileOf, readSize } from "../core/heuristic.js";
 import { legacyToTree, withTotal } from "../core/rows.js";
 import { resolveBrand, cssVars, brandPath } from "../core/brand.js";
@@ -13,7 +14,7 @@ import { renderInsert } from "./insert.js";
 import { renderReadback } from "./readback.js";
 
 /** The pack adapters, in detection order: the first whose detect is not "no" owns the workbook. */
-const ADAPTERS = [fieldbook];
+const ADAPTERS = [fieldbook, exchange];
 const FACTS = factRequest(ADAPTERS);
 const TAB_LABELS = { items: "Items", checks: "Checks", codes: "Codes", insert: "Insert", readback: "Read back" };
 const RENDER = { items: renderItems, checks: renderChecks, codes: renderCodes, insert: renderInsert, readback: renderReadback };

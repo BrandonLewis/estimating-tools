@@ -1,0 +1,1786 @@
+<title>Estimate Schedule</title>
+<meta name="claude:search" content="A schedule Gantt of a BidSheet.ai estimate, read live. Shows each bid item's activities as bars under bid-item group rows, on a date or working-day axis, with a today line and zoom. Marks the critical path and total float, computed in the page, and flags where the page's schedule differs from BidSheet.ai's. Durations, start pins and links can be edited, reviewed as a dry run, and saved back to BidSheet.ai in one atomic change.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&display=swap">
+<style>
+/* Layout: a bid-tab Gantt. Header strip with the estimate picker and the schedule's figures, then one wide chart: a sticky label column (activity, WD, start, finish, float) beside the timeline. */
+:root {
+  --bg: #f3f4f2;
+  --panel: #ffffff;
+  --ink: #1c211f;
+  --muted: #5d6662;
+  --rule: #d5d9d6;
+  --faint: #eceeec;
+  --accent: #1f5c8a;
+  --accent-ink: #ffffff;
+  --ok: #2c7a4b;
+  --warn: #a4660b;
+  --bad: #b23a3a;
+  --hl-p: #fbe6d3;
+  --hl-s: #dcefdf;
+  --group: #e4e9ee;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-head: "IBM Plex Sans Condensed", "IBM Plex Sans", system-ui, sans-serif;
+  --font-num: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --lw: 560px;
+  --rh: 24px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141816; --panel: #1c211f; --ink: #e6e9e7; --muted: #9aa39f; --rule: #333a37; --faint: #252b28;
+    --accent: #6fa8d6; --accent-ink: #0d1a24; --ok: #6cc28f; --warn: #e0a54a; --bad: #e57a7a;
+    --hl-p: #3d2c1d; --hl-s: #1f3526; --group: #26303a; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141816; --panel: #1c211f; --ink: #e6e9e7; --muted: #9aa39f; --rule: #333a37; --faint: #252b28;
+  --accent: #6fa8d6; --accent-ink: #0d1a24; --ok: #6cc28f; --warn: #e0a54a; --bad: #e57a7a;
+  --hl-p: #3d2c1d; --hl-s: #1f3526; --group: #26303a; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 14px; overflow-x: clip; }
+.wrap { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px calc(24px + env(safe-area-inset-bottom, 0px)); max-width: 1440px; margin: 0 auto; display: grid; gap: 14px; }
+.wrap > * { min-width: 0; }
+h1 { font-family: var(--font-head); font-size: 22px; margin: 0; letter-spacing: .01em; text-wrap: balance; }
+.sub { color: var(--muted); margin: 2px 0 0; }
+header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between; }
+.pick { display: grid; gap: 4px; min-width: 0; }
+label, .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+select { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 4px; padding: 7px 9px; max-width: 100%; min-width: min(420px, 100%); }
+.totals { display: flex; flex-wrap: wrap; gap: 8px 28px; }
+.tot { display: grid; gap: 2px; }
+.tot b { font-family: var(--font-num); font-weight: 500; font-size: 17px; font-variant-numeric: tabular-nums; }
+.bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
+.fresh { color: var(--muted); font-size: 12px; margin: 0; }
+.notice { border: 1px solid var(--rule); border-left: 4px solid var(--warn); background: var(--panel); padding: 10px 12px; border-radius: 4px; }
+.notice.bad { border-left-color: var(--bad); }
+.notice.ok { border-left-color: var(--ok); }
+.notice p { margin: 0; }
+.notice p + p { margin-top: 4px; color: var(--muted); }
+#notes { display: grid; gap: 8px; }
+#notes:empty { display: none; }
+.zoom { display: flex; gap: 4px; align-items: center; }
+.zoom .lbl { margin-right: 4px; }
+button { font: inherit; font-weight: 600; border-radius: 4px; padding: 6px 12px; min-width: 40px; min-height: 36px; cursor: pointer; border: 1px solid var(--rule); background: var(--panel); color: var(--ink); }
+button:disabled { opacity: .5; cursor: default; }
+select:focus-visible, button:focus-visible, .g:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); }
+.legend span { white-space: nowrap; }
+.sw { display: inline-block; width: 18px; height: 10px; vertical-align: middle; margin-right: 5px; border-radius: 2px; background: var(--muted); }
+.sw.crit { background: transparent; box-shadow: 0 0 0 2px var(--bad); }
+.sw.ms { width: 10px; transform: rotate(45deg); background: var(--ink); }
+.sw.td { width: 0; height: 12px; border-left: 2px dashed var(--bad); background: none; border-radius: 0; }
+.chartbox { overflow: auto; max-height: 76vh; background: var(--panel); border: 1px solid var(--rule); border-radius: 4px; position: relative; }
+#chart { position: relative; font-size: 12px; min-width: 100%; }
+#chart:empty { display: none; }
+.row { display: flex; height: var(--rh); position: relative; }
+.lab { position: sticky; left: 0; z-index: 3; width: var(--lw); flex: none; display: flex; align-items: center; background: var(--panel); border-right: 1px solid var(--rule); border-bottom: 1px solid var(--faint); }
+#chart.many .lab { position: static; }
+.tl { position: relative; flex: none; border-bottom: 1px solid var(--faint); }
+.nm { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 6px 0 22px; }
+.c { flex: none; width: 74px; text-align: right; padding-right: 8px; font-family: var(--font-num); font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
+.c.wd { width: 52px; }
+.c.fl { width: 76px; }
+.c.fl.neg { color: var(--bad); font-weight: 500; }
+.row.ovr .nm { font-style: italic; }
+.row.wbs .lab, .row.wbs .tl { background: var(--group); }
+.row.wbs .nm { padding-left: 8px; font-family: var(--font-head); font-weight: 600; font-size: 13px; }
+.row.item .nm { padding-left: 8px; font-weight: 600; }
+.row.item .nm i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 7px; vertical-align: 1px; }
+.row.item .c { color: var(--muted); font-family: var(--font-body); }
+.row.hl-p .lab { background: var(--hl-p); }
+.row.hl-s .lab { background: var(--hl-s); }
+.head { position: sticky; top: 0; z-index: 5; height: 44px; }
+.head .lab { z-index: 6; align-items: flex-end; padding-bottom: 5px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--rule); }
+.head .c { font-family: var(--font-body); font-size: 11px; }
+.head .tl { background: var(--panel); border-bottom: 1px solid var(--rule); overflow: hidden; }
+.head .nm { padding-left: 8px; }
+.ax { position: absolute; font-size: 11px; color: var(--muted); white-space: nowrap; pointer-events: none; }
+.ax.top { top: 5px; font-weight: 600; color: var(--ink); }
+.ax.bot { top: 24px; }
+#bg { position: absolute; top: 0; bottom: 0; pointer-events: none; z-index: 1; }
+.vl { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--faint); }
+.vl.major { border-left-color: var(--rule); }
+.today { position: absolute; top: 0; bottom: 0; border-left: 2px dashed var(--bad); }
+.band { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.stg { position: absolute; top: 2px; height: 16px; font-size: 10.5px; font-weight: 600; padding-left: 4px; overflow: hidden; white-space: nowrap; border-radius: 2px; background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.g { position: absolute; z-index: 2; }
+.g.b { top: 6px; height: 12px; border-radius: 2px; min-width: 3px; }
+.g.b.crit { box-shadow: 0 0 0 2px var(--bad); }
+.g.ms { top: 6px; width: 12px; height: 12px; transform: rotate(45deg); background: var(--ink); }
+.g.ms.crit { box-shadow: 0 0 0 2px var(--bad); }
+.night { position: absolute; top: 3px; width: 3px; height: 18px; background: var(--bad); z-index: 2; }
+.empty { padding: 40px 16px; text-align: center; color: var(--muted); }
+.empty strong { display: block; color: var(--ink); font-size: 15px; margin-bottom: 4px; }
+#tip { position: fixed; z-index: 20; background: var(--panel); color: var(--ink); border: 1px solid var(--rule); border-left: 4px solid var(--accent); padding: 7px 10px; font-size: 12px; max-width: min(460px, calc(100vw - 24px)); pointer-events: none; box-shadow: 0 2px 10px rgba(0,0,0,.18); white-space: pre-line; }
+.note { color: var(--muted); font-size: 12px; margin: 0; max-width: 90ch; }
+/* Editing: handles on a bar, edited rows, the edit bar, the link panel, the toast. */
+.g.b, .g.ms { cursor: pointer; touch-action: none; }
+.g.mv { cursor: grab; }
+.g .h { position: absolute; top: -4px; bottom: -4px; width: 8px; cursor: ew-resize; }
+.g .h.l { left: -4px; }
+.g .h.r { right: -4px; }
+.g.dragging { opacity: .75; outline: 1px dashed var(--ink); }
+.row.edited .lab { box-shadow: inset 4px 0 0 var(--warn); }
+.row.edited .nm { font-style: italic; }
+.sw.ed { width: 4px; background: var(--warn); }
+input.dur { width: 46px; font: inherit; font-family: var(--font-num); font-size: 11.5px; text-align: right; color: var(--ink); background: transparent; border: 1px solid transparent; border-radius: 3px; padding: 1px 3px; }
+input.dur:hover, input.dur:focus { border-color: var(--rule); background: var(--panel); }
+.c.wd { padding-right: 4px; }
+.editbar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.editbar .count { font-size: 12px; color: var(--muted); }
+.editbar .fin { font-family: var(--font-num); font-size: 12px; margin: 0; flex-basis: 100%; }
+.status { font-size: 12px; color: var(--muted); }
+.status.bad { color: var(--bad); }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.dl { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+.dl[hidden], #dl-none[hidden] { display: none; }
+#reset-confirm { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+#reset-confirm[hidden] { display: none; }
+#links { position: fixed; z-index: 15; right: max(12px, env(safe-area-inset-right, 0px)); top: 12px; width: min(460px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; background: var(--panel); color: var(--ink); border: 1px solid var(--rule); border-top: 4px solid var(--accent); border-radius: 4px; box-shadow: 0 4px 18px rgba(0,0,0,.22); font-size: 12.5px; }
+#links header { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; padding: 10px 12px 6px; }
+#links h2 { font-family: var(--font-head); font-size: 15px; margin: 0; }
+#links .lk-sub { color: var(--muted); font-family: var(--font-num); font-size: 11.5px; margin: 2px 0 0; }
+#links section { padding: 6px 12px; border-top: 1px solid var(--faint); }
+#links h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 2px 0 6px; }
+#links table { border-collapse: collapse; width: 100%; }
+#links td { padding: 3px 4px; border-bottom: 1px solid var(--faint); vertical-align: middle; }
+#links tr.drv td { background: color-mix(in srgb, var(--warn) 14%, transparent); }
+#links tr.new td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
+#links select, #links input { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 3px; padding: 3px 4px; min-width: 0; }
+#links input.lag { width: 64px; }
+#links .jump { background: none; border: 0; padding: 0; min-height: 0; min-width: 0; font-weight: 400; text-align: left; color: var(--accent); text-decoration: underline dotted; cursor: pointer; }
+#links .x { min-width: 32px; min-height: 30px; padding: 0 8px; color: var(--bad); }
+#links .lk-add { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+#links .lk-add input.pick { flex: 1 1 180px; }
+#links p { margin: 0 0 4px; }
+#links .muted { color: var(--muted); }
+.row.conflict .lab { box-shadow: inset 4px 0 0 var(--bad); background: color-mix(in srgb, var(--bad) 10%, var(--panel)); }
+.savebar { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.savebar[hidden] { display: none; }
+.editbar .plan { font-family: var(--font-num); font-size: 12px; margin: 0; flex-basis: 100%; white-space: pre-line; }
+.editbar .plan[hidden] { display: none; }
+#savenote:empty { display: none; }
+#toast { position: fixed; z-index: 30; left: 50%; bottom: max(18px, env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--panel); padding: 8px 14px; border-radius: 4px; font-size: 12.5px; max-width: min(560px, calc(100vw - 24px)); box-shadow: 0 2px 10px rgba(0,0,0,.25); }
+@media (max-width: 700px) {
+  :root { --lw: 236px; }
+  .c.dt { display: none; }
+  .c.fl { width: 60px; }
+}
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1 id="title">Estimate Schedule</h1>
+      <p class="sub" id="subtitle">Live from BidSheet.ai, as you.</p>
+    </div>
+    <div class="pick">
+      <label for="estimate">Estimate</label>
+      <select id="estimate" disabled><option>Connecting to BidSheet.ai…</option></select>
+    </div>
+  </header>
+
+  <div id="notice" hidden></div>
+  <div id="savenote" role="status" aria-live="polite"></div>
+  <div id="notes"></div>
+
+  <section class="bar" id="summary" hidden>
+    <div class="totals">
+      <div class="tot"><span class="lbl">Activities</span><b id="t-acts">–</b></div>
+      <div class="tot"><span class="lbl">Finish</span><b id="t-finish">–</b></div>
+      <div class="tot"><span class="lbl">Critical activities</span><b id="t-crit">–</b></div>
+      <div class="tot"><span class="lbl">Bid items</span><b id="t-items">–</b></div>
+    </div>
+    <div class="zoom" role="group" aria-label="Zoom">
+      <span class="lbl">Zoom</span>
+      <button type="button" id="zout" aria-label="Zoom out">−</button>
+      <button type="button" id="zin" aria-label="Zoom in">+</button>
+    </div>
+  </section>
+
+  <div class="legend" id="legend" hidden>
+    <span><i class="sw crit"></i>Critical: float 0 or less (computed in this page)</span>
+    <span><i class="sw ms"></i>Milestone (0 WD)</span>
+    <span id="lg-today"><i class="sw td"></i>Today</span>
+    <span>Italic name: duration or start set by hand in BidSheet.ai</span>
+    <span><i class="sw ed"></i>Edited in this page</span>
+    <span>Bar colour: bid item</span>
+  </div>
+
+  <section class="editbar" id="editbar" hidden>
+    <button type="button" id="undo" title="Undo (Ctrl+Z or Cmd+Z)">Undo</button>
+    <button type="button" id="reset">Reset to BidSheet.ai</button>
+    <span class="savebar" id="savebar">
+      <button type="button" id="back" hidden>Keep editing</button>
+      <button type="button" class="primary" id="review">Review changes</button>
+      <button type="button" class="primary" id="save" hidden>Save to BidSheet.ai</button>
+    </span>
+    <button type="button" id="copy">Copy changes</button>
+    <span class="count" id="count">No changes</span>
+    <span class="status" id="save-status" role="status" aria-live="polite"></span>
+    <span class="status" id="copy-status" role="status" aria-live="polite"></span>
+    <span class="dl" id="downloads" hidden>
+      <button type="button" id="dl-xlsx" data-kind="xlsx">Download Excel</button>
+      <button type="button" id="dl-pdf" data-kind="pdf">Download PDF</button>
+    </span>
+    <span class="note" id="dl-none" hidden>Downloads aren't available here.</span>
+    <span class="status" id="dl-status" role="status" aria-live="polite"></span>
+    <p class="fin" id="finish-line"></p>
+    <p class="plan" id="plan" hidden></p>
+    <p class="note" id="pin-note" hidden>Moving a start needs a start date on the estimate in BidSheet.ai; durations and links can be edited.</p>
+  </section>
+  <div class="notice" id="reset-confirm" hidden>
+    <p>Discard every edit and return to BidSheet.ai's schedule? Undo brings them back.</p>
+    <button type="button" id="reset-yes">Discard edits</button>
+    <button type="button" id="reset-no">Keep editing</button>
+  </div>
+
+  <div class="chartbox" id="box">
+    <div id="chart"></div>
+    <div class="empty" id="empty"><strong>Your schedule will appear here</strong>Pick an estimate above. Its activities are drawn as BidSheet.ai schedules them.</div>
+  </div>
+  <p class="fresh" id="fresh" hidden></p>
+  <p class="note" id="about" hidden>Dates, offsets and durations are BidSheet.ai's. Total float and the critical path are computed in this page from the same links (BidSheet.ai doesn't report them): float is measured to the last activity's finish, in working days. Hover or focus a bar to see its links: predecessors shade orange, successors green. To edit, drag a bar's right end or type its WD (a duration), drag the bar to pin its start, or click a bar for its links. Edits stay in this page until you save them: Review changes asks BidSheet.ai for a dry run and shows the new finish, then Save writes every change in one go, or none of them. Copy changes gives a table and the same change set.</p>
+</div>
+<div id="tip" hidden></div>
+<aside id="links" hidden aria-labelledby="lk-title">
+  <header>
+    <div><h2 id="lk-title"></h2><p class="lk-sub" id="lk-sub"></p></div>
+    <button type="button" id="lk-close" aria-label="Close the links panel">×</button>
+  </header>
+  <section id="lk-pin"></section>
+  <section id="lk-dur"></section>
+  <section id="lk-chain"></section>
+  <section>
+    <h3>Waits on (its links)</h3>
+    <table><tbody id="lk-preds"></tbody></table>
+    <div class="lk-add">
+      <input class="pick" id="lk-new" list="lk-acts" placeholder="Add a predecessor: pick an activity" aria-label="Activity to wait on">
+      <select id="lk-new-type" aria-label="Link type"><option>FS</option><option>SS</option><option>FF</option><option>SF</option></select>
+      <input class="lag" id="lk-new-lag" type="number" step="any" value="0" aria-label="Lag in working days">
+      <button type="button" id="lk-add">Add</button>
+    </div>
+    <datalist id="lk-acts"></datalist>
+    <p class="muted" id="lk-loop" hidden>Note: this schedule already has a loop, so new links can't be checked for one until it's fixed.</p>
+    <p class="muted">Lag is in working days and may be negative (a lead) or a decimal.</p>
+    <button type="button" id="lk-restore">Restore this activity's links</button>
+  </section>
+  <section>
+    <h3>Then (its successors)</h3>
+    <table><tbody id="lk-succs"></tbody></table>
+  </section>
+</aside>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+// Connector display name, filled in by `est-live-page render --server`.
+const SERVER = "__BIDMANAGER_SERVER__";
+/*__INLINE:schedule_engine.js__*/
+/*__INLINE:schedule_model.js__*/
+/*__INLINE:schedule_changes.js__*/
+/*__INLINE:schedule_export.js__*/
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const DAY_MS = 86400000;
+  const dayNum = (iso) => { const [y, m, d] = String(iso).split("-").map(Number); return Date.UTC(y, m - 1, d) / DAY_MS; };
+  const isoOf = (dn) => new Date(dn * DAY_MS).toISOString().slice(0, 10);
+  const dateFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "2-digit", timeZone: "UTC" });
+  const monFmt = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" });
+  const fmtDate = (iso) => (iso ? dateFmt.format(new Date(dayNum(iso) * DAY_MS)) : "–");
+  // Today is the viewer's local date, as a UTC day number like the rest.
+  const todayDn = () => { const t = new Date(); return Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) / DAY_MS; };
+  const wd = ScheduleModel.wd;
+  const EPS = 1e-9;
+  const ZOOMS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
+  const has = (obj, k) => Object.prototype.hasOwnProperty.call(obj || {}, k);
+  const near = (a, b) => (a === b) || (typeof a === "number" && typeof b === "number" && Math.abs(a - b) < 1e-6);
+
+  let mcp = null;
+  let downloads = null;      // the downloads capability, or null where saves can't run
+  let estimates = [];
+  let estimateId = null;
+  let unwatch = null;
+  let zi = ZOOMS.indexOf(1);
+  // The schedule as drawn: {built, model, fwd, bwd, dates, cycle, diff, axis, base}.
+  // model/fwd/bwd/dates are the edited recompute; base is the unedited one.
+  let S = null;
+  const ROWS = new Map();    // activity key -> its row element
+  let PRED = new Map();      // activity key -> [{k, type, lag}] (lane chain + edges)
+  let SUCC = new Map();
+  let ACT = new Map();       // activity key -> {seg, lane}
+  let SHOWN = new Map();     // activity key -> where it is drawn {start, end, start_date, end_date (exclusive),
+                             // finish_date (the last working day, the Finish people read), duration}
+  let HOV = null;
+
+  // ---- the edits: {dur, pin, links}, see schedule_changes.js ----------------
+  const UNDO_MAX = 200;
+  let edits = ScheduleChanges.emptyEdits();
+  let UNDO = [];             // JSON snapshots of `edits`, newest last
+  let LK = null;             // the activity whose link panel is open
+  let dropped = [];          // names of edited activities a refetch no longer has
+  let droppedLinks = [];     // names of vanished activities that an added link waited on
+  const NAMES = new Map();   // activity key -> its label, kept across refetches
+
+  // ---- Save: the Review Desk's flow -------------------------------------------
+  // The change set under review. Its ops and request_id are sent unchanged by
+  // the commit and by any retry: same id + same ops is replayed, never re-run.
+  // phase: "editing" | "previewing" | "reviewed" | "saving" | "unknown"
+  let phase = "editing";
+  let plan = null;           // {ops, requestId, contractVersion, preview}
+  const conflicted = new Set(); // activity keys BidSheet.ai named in a conflict or refusal
+  // Review waits while any is left: each unblocks once its edit is redone or discarded.
+  const keepConflicts = (keys) => { const keep = new Set(keys); for (const k of [...conflicted]) if (!keep.has(k)) conflicted.delete(k); };
+  let reread = false;        // a commit landed: the next read replaces the edits
+
+  function notice(kind, line1, line2) {
+    const n = $("notice");
+    n.replaceChildren();
+    if (!kind) { n.hidden = true; return; }
+    n.className = "notice" + (kind === "warn" ? "" : " " + kind);
+    const p1 = document.createElement("p"); p1.textContent = line1; n.append(p1);
+    if (line2) { const p2 = document.createElement("p"); p2.textContent = line2; n.append(p2); }
+    n.hidden = false;
+  }
+
+  // Schedule notes (parity, cycle, the scenario slot), under the connection notice.
+  function setNotes(list) {
+    const box = $("notes");
+    box.replaceChildren();
+    for (const [kind, line1, line2] of list) {
+      const n = document.createElement("div");
+      n.className = "notice" + (kind === "warn" ? "" : " " + kind);
+      const p1 = document.createElement("p"); p1.textContent = line1; n.append(p1);
+      if (line2) { const p2 = document.createElement("p"); p2.textContent = line2; n.append(p2); }
+      box.append(n);
+    }
+  }
+
+  // Review and Save outcomes, apart from the connection notice (which a
+  // refetch clears) and the schedule notes (which every redraw rebuilds).
+  function saveNote(kind, line1, line2) {
+    const box = $("savenote");
+    box.replaceChildren();
+    if (!kind) return;
+    const n = document.createElement("div");
+    n.className = "notice" + (kind === "warn" ? "" : " " + kind);
+    const p1 = document.createElement("p"); p1.textContent = line1; n.append(p1);
+    for (const line of [].concat(line2 || [])) {
+      if (!line) continue;
+      const p2 = document.createElement("p"); p2.textContent = line; n.append(p2);
+    }
+    box.append(n);
+  }
+
+  function say(msg) {
+    const t = $("toast");
+    t.textContent = msg; t.hidden = false;
+    clearTimeout(say.timer);
+    say.timer = setTimeout(() => { t.hidden = true; }, 4000);
+  }
+
+  function explain(err) {
+    const code = err && err.code;
+    switch (code) {
+      case "needs_reauth": return ["Your BidSheet.ai connection has expired.", "Reconnect BidSheet.ai in claude.ai Settings → Connectors, then reload."];
+      case "server_not_connected": return ["BidSheet.ai isn't connected for your account.", "Add the BidSheet.ai connector in claude.ai Settings → Connectors."];
+      case "selection_required": return ["You have more than one BidSheet.ai connector.", "Choose one in the prompt claude.ai shows, then reload."];
+      case "not_in_manifest": return ["BidSheet.ai access is turned off for this page.", "Allow it from the page's Permissions menu."];
+      case "approval_required": return ["This action needs your approval.", "Use the button again and approve the prompt claude.ai shows."];
+      case "blocked_by_policy": return ["Your organization's policy blocks this BidSheet.ai tool.", "Ask a claude.ai admin to allow it."];
+      case "server_unavailable": return ["BidSheet.ai didn't answer in time.", "The last loaded schedule is still shown."];
+      case "tool_error": return ["BidSheet.ai refused the request.", String(err.message || "")];
+      default: return ["Something went wrong reaching BidSheet.ai.", String((err && err.message) || "")];
+    }
+  }
+
+  function renderEstimates() {
+    const sel = $("estimate");
+    sel.replaceChildren();
+    if (!estimates.length) {
+      const o = document.createElement("option"); o.textContent = "No estimates you can open"; sel.append(o);
+      sel.disabled = true; return;
+    }
+    const ph = document.createElement("option"); ph.value = ""; ph.textContent = "Choose an estimate…"; sel.append(ph);
+    for (const e of estimates) {
+      const o = document.createElement("option");
+      o.value = String(e.id);
+      o.textContent = `${e.project_id} · ${e.name} (#${e.id})`;
+      sel.append(o);
+    }
+    sel.disabled = false;
+    if (estimateId != null) sel.value = String(estimateId);
+    const est = estimates.find((e) => e.id === estimateId);
+    if (est) $("title").textContent = est.name || "Estimate Schedule";
+  }
+
+  function setEmpty(strong, text) {
+    const box = $("empty");
+    box.replaceChildren();
+    if (strong == null) { box.hidden = true; return; }
+    const s = document.createElement("strong"); s.textContent = strong;
+    box.append(s, document.createTextNode(text || ""));
+    box.hidden = false;
+  }
+
+  function setFresh(result) {
+    const at = result && result.cache ? new Date(result.cache.storedAt) : new Date();
+    $("fresh").textContent = `Updated ${at.toLocaleTimeString()}` + (result && result.cache && result.cache.revalidating ? " · refreshing…" : "");
+    $("fresh").hidden = false;
+  }
+
+  // ---- the schedule ---------------------------------------------------------
+
+  // The read is get_estimate_workbook(include=["schedule"]), contract 1.9's
+  // schedule section ("workbook" source: anchor, pins, typed durations, edge
+  // ids and every row's v). A refetch keeps the edits and recomputes them on
+  // the new base; edits on activities the read no longer has are dropped, with
+  // a notice. After a commit, the first read replaces the edits: they landed.
+  function load(payload) {
+    const built = ScheduleModel.modelFrom("workbook", payload, ScheduleEngine);
+    const fwd0 = ScheduleEngine.forward(built.model);
+    const cycle = built.server.cycle || fwd0.cycle;
+    const pi = ScheduleModel.parityInputs(built);
+    const diff = cycle ? [] : ScheduleModel.mismatches(ScheduleEngine.parity(pi.model, pi.server), built);
+    S = { built, cycle, diff, axis: ScheduleModel.axisOf(built) };
+    if (reread) {
+      // Every op landed (the apply is atomic): this read carries them.
+      reread = false;
+      edits = ScheduleChanges.emptyEdits(); UNDO = [];
+    }
+    const before = snap();
+    const n = ScheduleChanges.normalizeEdits(built, edits);
+    if (n.dropped.length) dropped = n.dropped.map((k) => NAMES.get(k) || k);
+    if (n.droppedLinks.length) droppedLinks = n.droppedLinks.map((k) => NAMES.get(k) || k);
+    // A marked edit the read dropped (equal to their change, or gone) unblocks.
+    keepConflicts(ScheduleChanges.settleConflicts(conflicted, JSON.parse(before), n.edits));
+    edits = n.edits;
+    // The read moved what is under review: the plan no longer matches the edits.
+    if (before !== snap() && (phase === "previewing" || phase === "reviewed")) resetPlan();
+    for (const lane of built.server.lanes) for (const seg of lane.segments) NAMES.set(seg.k, labelOf(seg, lane));
+    activityList();
+    refresh();
+  }
+
+  const labelOf = (seg, lane) => `${seg.name}${seg.batch_label ? ` · ${seg.batch_label}` : ""} (item ${lane.item_number})`;
+
+  // The edits applied to a copy of the server's model, then the engine's
+  // forward, backward and date passes, dated from the read's anchor.
+  function recompute() {
+    const built = S.built;
+    const baseModel = built.model;
+    const bf = ScheduleEngine.forward(baseModel);
+    S.base = { fwd: bf, dates: ScheduleEngine.datesOf(baseModel, bf) };
+    const model = ScheduleChanges.applyEdits(built, edits, ScheduleEngine);
+    const fwd = ScheduleEngine.forward(model);
+    // Past what the page draws (and longer than BidSheet.ai's own): refuse
+    // before the dates, which are worked out a day at a time.
+    if (!fwd.cycle && ScheduleChanges.spanWD(fwd) > Math.max(ScheduleChanges.MAX_SPAN_WD, ScheduleChanges.spanWD(bf))) {
+      throw new Error("the schedule would run past what this page can draw");
+    }
+    S.model = model;
+    S.fwd = fwd;
+    S.bwd = ScheduleEngine.backward(model, fwd);
+    S.dates = ScheduleEngine.datesOf(model, fwd);
+    S.cycle = built.server.cycle || bf.cycle || fwd.cycle;
+    S.edited = !ScheduleChanges.isEmpty(edits);
+    shownAll();
+  }
+
+  // Where each activity is drawn. BidSheet.ai's own numbers, unless an edit
+  // moved it: then the page's recompute (it is the only one there is).
+  function shownAll() {
+    SHOWN = new Map();
+    for (const lane of S.built.server.lanes) {
+      for (const seg of lane.segments) {
+        const k = seg.k;
+        const server = { start: seg.start, end: seg.end, start_date: seg.start_date, end_date: seg.end_date, finish_date: seg.finish_date, duration: seg.duration, moved: false };
+        const dur = has(edits.dur, k) && edits.dur[k] !== null ? Number(edits.dur[k]) : seg.duration;
+        if (!S.edited || S.cycle) { SHOWN.set(k, { ...server, duration: dur }); continue; }
+        const b = S.base, bd = b.dates && b.dates[k], d = S.dates && S.dates[k];
+        const same = near(S.fwd.start[k], b.fwd.start[k]) && near(S.fwd.end[k], b.fwd.end[k]) &&
+          (bd ? bd.start : null) === (d ? d.start : null) && (bd ? bd.end : null) === (d ? d.end : null);
+        if (same) { SHOWN.set(k, { ...server, duration: dur }); continue; }
+        SHOWN.set(k, {
+          start: S.fwd.start[k], end: S.fwd.end[k],
+          // No computed date (no anchor to date it from): "–", never the server's stale one.
+          start_date: d ? d.start : null, end_date: d ? d.end : null, finish_date: d ? d.finish : null,
+          duration: dur, moved: true,
+        });
+      }
+    }
+  }
+
+  // Redrawing removes a focused WD input; its blur can fire "change" again
+  // mid-redraw. That nested commit changes nothing, so it must not redraw.
+  // A redraw that throws (a recompute too long to draw, or anything else)
+  // never leaves the chart stale: the edits go back to the last ones drawn,
+  // and failing that to none; if even BidSheet.ai's own schedule can't be
+  // drawn, the chart is cleared and says so.
+  let redrawing = false;
+  let drawnEdits = null; // snap() of the edits last drawn
+  function refresh() {
+    if (redrawing) return;
+    redrawing = true;
+    try {
+      try {
+        redraw(); drawnEdits = snap(); return;
+      } catch (err) {
+        console.error("schedule redraw failed", err);
+      }
+      const now = snap(), none = JSON.stringify(ScheduleChanges.emptyEdits());
+      for (const back of [...new Set([drawnEdits, none])]) {
+        if (back === null || back === now) continue;
+        const prev = edits;
+        edits = ScheduleChanges.normalizeEdits(S.built, JSON.parse(back)).edits;
+        if (UNDO.length && UNDO[UNDO.length - 1] === back) UNDO.pop();
+        keepConflicts(ScheduleChanges.settleConflicts(conflicted, prev, edits));
+        resetPlan();
+        try {
+          redraw(); drawnEdits = snap();
+          say("That change couldn't be drawn and was undone.");
+          return;
+        } catch (err) {
+          console.error("schedule redraw failed", err);
+        }
+      }
+      undrawable();
+    } finally {
+      redrawing = false;
+    }
+  }
+
+  function undrawable() {
+    $("chart").replaceChildren(); ROWS.clear(); HOV = null; hideTip();
+    for (const id of ["summary", "legend", "about", "editbar", "links"]) $(id).hidden = true;
+    LK = null;
+    setEmpty("This schedule couldn't be drawn", "Reload the page. If it happens again, the schedule may run longer than this page can draw.");
+  }
+  function redraw() {
+    const box = $("box"), top = box.scrollTop, left = box.scrollLeft;
+    recompute();
+    linkMaps();
+    notesFor();
+    draw();
+    summary();
+    editBar();
+    renderLinks();
+    box.scrollTop = top; box.scrollLeft = left;
+  }
+
+  function linkMaps() {
+    PRED = new Map(); SUCC = new Map(); ACT = new Map();
+    for (const lane of S.built.server.lanes) {
+      for (const seg of lane.segments) { ACT.set(seg.k, { seg, lane }); PRED.set(seg.k, []); SUCC.set(seg.k, []); }
+    }
+    const add = (p, s, type, lag, chain) => { PRED.get(s).push({ k: p, type, lag, chain }); SUCC.get(p).push({ k: s, type, lag, chain }); };
+    for (const lane of S.built.server.lanes) {
+      for (let i = 1; i < lane.segments.length; i++) {
+        const p = lane.segments[i - 1].k, s = lane.segments[i].k;
+        if (p !== s) add(p, s, "FS", 0, true);
+      }
+    }
+    for (const e of S.model.edges) {
+      const p = ScheduleEngine.keyOf(e.pred[0], e.pred[1]), s = ScheduleEngine.keyOf(e.succ[0], e.succ[1]);
+      if (ACT.has(p) && ACT.has(s)) add(p, s, e.type, e.lag, false);
+    }
+  }
+
+  function notesFor() {
+    const list = [];
+    if (S.cycle && !S.built.server.cycle) {
+      list.push(["bad", "This page finds a loop in the activity links that BidSheet.ai doesn't report; the two disagree.",
+        "Showing BidSheet.ai's dates as it stored them. Float and the critical path can't be computed here."]);
+    } else if (S.cycle) {
+      list.push(["bad", "BidSheet.ai found a loop in this estimate's activity links, so its dates can't all be worked out.",
+        "Showing BidSheet.ai's dates as it stored them. Float and the critical path can't be computed until the loop is broken."]);
+    } else if (S.diff.length) {
+      const n = S.diff.length;
+      list.push(["warn", `This page's schedule differs from BidSheet.ai's for ${n} ${n === 1 ? "activity" : "activities"}; showing BidSheet.ai's.`,
+        "Float and the critical path are the page's own and may not match the bars for those activities."]);
+    }
+    if (dropped.length) {
+      const n = dropped.length;
+      list.push(["warn", `BidSheet.ai no longer has ${n} ${n === 1 ? "activity" : "activities"} you edited, so ${n === 1 ? "its edits were" : "their edits were"} dropped.`,
+        dropped.slice(0, 6).join("; ") + (n > 6 ? ` and ${n - 6} more` : "")]);
+    }
+    if (droppedLinks.length) {
+      const n = droppedLinks.length;
+      list.push(["warn", `BidSheet.ai no longer has ${n} ${n === 1 ? "activity" : "activities"} that your link edits waited on, so the links you added from them were removed.`,
+        droppedLinks.slice(0, 6).join("; ") + (n > 6 ? ` and ${n - 6} more` : "")]);
+    }
+    for (const k of ScheduleModel.extrasOf(S.model)) if (k === "scenario") list.push(["bad", String(S.model.extras[k])]);
+    setNotes(list);
+  }
+
+  const floatOf = (k) => (S.cycle ? undefined : S.bwd.float[k]);
+  const isCrit = (k) => { const f = floatOf(k); return typeof f === "number" && f <= EPS; };
+  const isEdited = (k) => has(edits.dur, k) || has(edits.pin, k) || has(edits.links, k);
+  // A typed duration being cleared: BidSheet.ai computes the one it falls back
+  // to on Save, so the bar keeps its old length and says so.
+  const COMPUTED_ON_SAVE = "computed by BidSheet.ai on Save";
+  const durCleared = (k) => has(edits.dur, k) && edits.dur[k] === null;
+  const durText = (seg) => (durCleared(seg.k) ? `duration ${COMPUTED_ON_SAVE}` : `${wd(shownOf(seg).duration)} WD`);
+  // A start can be pinned only from a read that carries the anchor and the
+  // pinned-start flag (the workbook read, contract 1.9), on a date axis.
+  const pinOK = () => Boolean(S && S.built.canPin && S.built.model.anchor && S.axis === "date");
+
+  // Where a segment sits on the axis: [start, end), the end exclusive.
+  function span(seg) {
+    const v = SHOWN.get(seg.k) || seg;
+    return ScheduleModel.barSpan(S.axis, v, { start: S.fwd.start[seg.k], end: S.fwd.end[seg.k] });
+  }
+
+  const labelWidth = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--lw")) || 0;
+
+  let SC = null; // the scale last drawn, for dragging
+  function scale() {
+    let lo = Infinity, hi = -Infinity;
+    for (const { seg } of ACT.values()) {
+      const sp = span(seg); if (!sp) continue;
+      lo = Math.min(lo, sp[0]); hi = Math.max(hi, sp[1]);
+    }
+    if (!Number.isFinite(lo)) { lo = 0; hi = 1; }
+    const z = ZOOMS[zi];
+    // At zoom 1 the timeline fills the box's free width (never below a floor).
+    const free = Math.max(200, $("box").clientWidth - labelWidth() - 2);
+    if (S.axis === "date") {
+      lo -= 3; hi += 14;
+      const ppu = Math.max(4, free / (hi - lo)) * z;
+      return { lo, hi, ppu, x: (v) => (v - lo) * ppu, width: (hi - lo) * ppu };
+    }
+    lo = Math.min(0, Math.floor(lo)); hi = Math.ceil(hi) + 3;
+    const ppu = Math.max(22, free / (hi - lo)) * z;
+    return { lo, hi, ppu, x: (v) => (v - lo) * ppu, width: (hi - lo) * ppu };
+  }
+
+  function div(cls, text) {
+    const d = document.createElement("div");
+    if (cls) d.className = cls;
+    if (text != null) d.textContent = text;
+    return d;
+  }
+  function cell(cls, text, title) {
+    const s = document.createElement("span");
+    s.className = cls; s.textContent = text;
+    if (title) s.title = title;
+    return s;
+  }
+  function vline(cls, left) {
+    const v = div(cls); v.style.left = `${left}px`; return v;
+  }
+
+  const shownOf = (seg) => SHOWN.get(seg.k) || seg;
+  // A pinned bar on an estimate with no anchor keeps its dates here.
+  const startText = (seg) => ScheduleModel.startLabel(S.axis, shownOf(seg), fmtDate);
+  // Finish as people read it: the last working day (end_date stays exclusive, for drawing).
+  const endText = (seg) => ScheduleModel.finishLabel(S.axis, shownOf(seg), fmtDate);
+
+  function axisTicks(sc, head, bg) {
+    if (S.axis === "date") {
+      const d0 = new Date(sc.lo * DAY_MS);
+      let y = d0.getUTCFullYear(), m = d0.getUTCMonth();
+      for (;;) {
+        const i = Date.UTC(y, m, 1) / DAY_MS;
+        if (i > sc.hi) break;
+        const j = Date.UTC(y, m + 1, 1) / DAY_MS;
+        if (i >= sc.lo) bg.append(vline("vl major", sc.x(i)));
+        const left = Math.max(sc.x(i), 0), w = sc.x(j) - left;
+        if (w >= 26) {
+          const lab = div("ax bot", monFmt.format(new Date(Math.max(i, sc.lo) * DAY_MS)));
+          lab.style.left = `${left + 3}px`; head.append(lab);
+        }
+        if (m === 0 || i <= sc.lo) {
+          const yl = div("ax top", String(y)); yl.style.left = `${left + 3}px`; head.append(yl);
+        }
+        m += 1; if (m > 11) { m = 0; y += 1; }
+      }
+      if (sc.ppu * 7 >= 24) {
+        // Week lines on Mondays (a UTC day number's weekday, Monday 0).
+        for (let i = Math.ceil(sc.lo); i <= sc.hi; i++) {
+          if ((((i + 3) % 7) + 7) % 7 === 0) bg.append(vline("vl", sc.x(i)));
+        }
+      }
+      const t = todayDn();
+      if (t >= sc.lo && t <= sc.hi) {
+        const line = vline("today", sc.x(t)); line.title = "Today"; bg.append(line);
+      }
+      return;
+    }
+    const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].find((s) => s * sc.ppu >= 48) || 1000;
+    const top = div("ax top", "Working days from the start"); top.style.left = "6px"; head.append(top);
+    for (let i = Math.ceil(sc.lo / step) * step; i <= sc.hi; i += step) {
+      bg.append(vline("vl" + (i % (step * 5) === 0 ? " major" : ""), sc.x(i)));
+      const lab = div("ax bot", i === 0 ? "day 0" : String(i)); lab.style.left = `${sc.x(i) + 3}px`; head.append(lab);
+    }
+  }
+
+  // The optional extras: each drawn only when extrasOf() names its key.
+  // windows: [{from, to, label}] and stages: [{label, from, to}] in the axis's
+  // units (ISO dates on a date axis, working days otherwise); nights:
+  // {"item|key": [ISO dates]}; scenario: a notice line (see notesFor).
+  const AT = (sc, v) => sc.x(S.axis === "date" ? dayNum(v) : Number(v));
+  const SLOTS = {
+    windows: (v, sc, head, bg) => {
+      for (const w of Array.isArray(v) ? v : []) {
+        const b = vline("band", AT(sc, w.from)); b.style.width = `${Math.max(AT(sc, w.to) - AT(sc, w.from), 2)}px`;
+        if (w.label) b.title = String(w.label);
+        bg.append(b);
+      }
+    },
+    stages: (v, sc, head) => {
+      for (const st of Array.isArray(v) ? v : []) {
+        const b = div("stg", String(st.label || "")); b.style.left = `${AT(sc, st.from)}px`;
+        b.style.width = `${Math.max(AT(sc, st.to) - AT(sc, st.from), 40)}px`; head.append(b);
+      }
+    },
+    nights: (v, sc) => {
+      if (S.axis !== "date") return;
+      for (const [k, list] of Object.entries(v || {})) {
+        const row = ROWS.get(k); if (!row) continue;
+        const tl = row.querySelector(".tl");
+        for (const iso of Array.isArray(list) ? list : []) tl.append(vline("night", sc.x(dayNum(iso))));
+      }
+    },
+    scenario: () => {},
+  };
+
+  function durInput(seg) {
+    const inp = document.createElement("input");
+    inp.className = "dur"; inp.type = "number"; inp.min = "0"; inp.step = "any";
+    inp.value = wd(shownOf(seg).duration);
+    inp.dataset.dur = seg.k;
+    inp.setAttribute("aria-label", `Duration of ${seg.name} in working days`);
+    inp.title = "Duration in working days. Type a new one; clear it to go back to BidSheet.ai's.";
+    if (durCleared(seg.k)) {
+      inp.value = ""; inp.placeholder = "auto";
+      inp.setAttribute("aria-label", `Duration of ${seg.name}: ${COMPUTED_ON_SAVE}`);
+      inp.title = `Typed duration cleared: ${COMPUTED_ON_SAVE}. Type a WD to set one.`;
+    }
+    inp.disabled = !canEdit();
+    return inp;
+  }
+
+  function draw() {
+    const chart = $("chart");
+    chart.replaceChildren(); ROWS.clear(); HOV = null; hideTip();
+    if (!S) return;
+    if (!ACT.size) { setEmpty("This estimate has no scheduled activities yet", "Give its bid items assemblies with crews in BidSheet.ai, and they appear here."); return; }
+    setEmpty(null);
+    const sc = scale();
+    SC = sc;
+    const tw = `${Math.ceil(sc.width)}px`;
+    chart.style.width = `calc(var(--lw) + ${tw})`;
+    const frag = document.createDocumentFragment();
+
+    const head = div("row head"), hl = div("lab"), ht = div("tl");
+    hl.append(cell("nm", "Activity"), cell("c wd", "WD"), cell("c dt", "Start"), cell("c dt", "Finish"),
+      cell("c fl", "Float", "Total float in working days, computed in this page"));
+    ht.style.width = tw;
+    head.append(hl, ht); frag.append(head);
+
+    const body = div(); body.style.position = "relative";
+    const bg = div(); bg.id = "bg"; bg.style.left = "var(--lw)"; bg.style.width = tw;
+    body.append(bg);
+    axisTicks(sc, ht, bg);
+
+    let wbs = null, n = 0;
+    const plain = (cls, label) => {
+      const r = div("row " + cls), l = div("lab"), t = div("tl");
+      t.style.width = tw; r.append(l, t); body.append(r); n += 1;
+      if (label != null) l.append(cell("nm", label));
+      return l;
+    };
+    const canMove = pinOK();
+    S.built.server.lanes.forEach((lane) => {
+      const colour = ScheduleModel.laneColour(lane.item_id);
+      if (lane.wbs && lane.wbs !== wbs) plain("wbs", lane.wbs);
+      wbs = lane.wbs;
+      const l = plain("item", null);
+      const title = `Item ${lane.item_number} · ${lane.description}`;
+      const nm = cell("nm", "", title);
+      const chip = document.createElement("i"); chip.style.background = colour;
+      nm.append(chip, document.createTextNode(title));
+      l.append(nm);
+      for (const seg of lane.segments) {
+        const edited = isEdited(seg.k);
+        const row = div("row act" + (seg.overridden ? " ovr" : "") + (edited ? " edited" : "") + (conflicted.has(seg.k) ? " conflict" : ""));
+        const lab = div("lab"), tl = div("tl");
+        tl.style.width = tw;
+        const f = floatOf(seg.k);
+        const ft = ScheduleModel.floatText(f);
+        const why = [seg.overridden && "Duration or start set by hand in BidSheet.ai", edited && "Edited in this page",
+          conflicted.has(seg.k) && "Named by BidSheet.ai when it refused the save"].filter(Boolean).join(". ");
+        const wdCell = cell("c wd", "");
+        wdCell.append(durInput(seg));
+        lab.append(cell("nm", seg.name + (seg.batch_label ? ` · ${seg.batch_label}` : ""), why),
+          wdCell, cell("c dt", startText(seg)), cell("c dt", endText(seg)),
+          cell("c fl" + (typeof f === "number" && f < -EPS ? " neg" : ""), ft.replace(/ \(.*\)$/, ""), ft));
+        const sp = span(seg);
+        if (sp) {
+          const dur = shownOf(seg).duration;
+          const ms = dur <= EPS;
+          const g = div("g " + (ms ? "ms" : "b") + (isCrit(seg.k) ? " crit" : "") + (canMove ? " mv" : ""));
+          g.dataset.k = seg.k;
+          g.tabIndex = 0;
+          g.setAttribute("role", "button");
+          g.setAttribute("aria-label", `${seg.name}: ${startText(seg)} to ${endText(seg)}, ${durText(seg)}, float ${ft}. Press Enter to edit its links.`);
+          if (ms) g.style.left = `${sc.x(sp[0]) - 6}px`;
+          else {
+            g.style.left = `${sc.x(sp[0])}px`;
+            g.style.width = `${Math.max(sc.x(sp[1]) - sc.x(sp[0]), 3)}px`;
+            g.style.background = colour;
+            if (canMove) { const hL = div("h l"); hL.title = "Drag to move the start (the finish stays)"; g.append(hL); }
+            const hR = div("h r"); hR.title = "Drag to change the duration"; g.append(hR);
+          }
+          tl.append(g);
+        }
+        row.append(lab, tl); body.append(row); ROWS.set(seg.k, row); n += 1;
+      }
+    });
+    frag.append(body);
+    chart.append(frag);
+    // Past ~300 rows a sticky cell in every row stalls phones: drop it.
+    chart.classList.toggle("many", n > 300);
+    for (const k of ScheduleModel.extrasOf(S.model)) SLOTS[k](S.model.extras[k], sc, ht, bg);
+    $("lg-today").hidden = S.axis !== "date";
+  }
+
+  // The project's finish as drawn, and BidSheet.ai's (its finish_date): the
+  // last working day on a date axis, the latest end in working days otherwise.
+  function finishes() {
+    return ScheduleChanges.projectFinish(S.built, SHOWN, S.axis === "date");
+  }
+
+  function summary() {
+    const segs = [...ACT.values()].map((a) => a.seg);
+    $("t-acts").textContent = String(segs.length);
+    const f = finishes().edited;
+    const cleared = ScheduleChanges.hasClearedDuration(edits);
+    $("t-finish").textContent = !ACT.size ? "–" : cleared ? "on Review" : S.axis === "date" ? fmtDate(f.date) : `day ${wd(f.offset)}`;
+    $("t-finish").title = cleared ? "Recomputed by BidSheet.ai on Review, since a typed duration is cleared." : "";
+    $("t-crit").textContent = S.cycle ? "–" : String(segs.filter((s) => isCrit(s.k)).length);
+    $("t-items").textContent = String(S.built.server.lanes.length);
+    $("summary").hidden = false; $("legend").hidden = false; $("about").hidden = false;
+    $("zout").disabled = zi === 0; $("zin").disabled = zi === ZOOMS.length - 1;
+  }
+
+  // ---- the change list, the edit bar and Copy changes ------------------------
+
+  // The recompute as drawn, in changeList's {fwd, dates} shape.
+  function computedShown() {
+    const fwd = { start: {}, end: {} }, dates = S.axis === "date" ? {} : null;
+    for (const [k, v] of SHOWN) {
+      fwd.start[k] = v.start; fwd.end[k] = v.end;
+      if (dates) dates[k] = { start: v.start_date, end: v.end_date, finish: v.finish_date };
+    }
+    return { fwd, dates };
+  }
+
+  function finishText() {
+    const f = finishes();
+    const pretty = (x) => (x.date ? { offset: x.offset, date: fmtDate(x.date) } : x);
+    return ScheduleChanges.finishLine(pretty(f.server), pretty(f.edited), ScheduleChanges.hasClearedDuration(edits));
+  }
+
+  function editBar() {
+    $("editbar").hidden = !S || !ACT.size;
+    if (!S) return;
+    const rows = ScheduleChanges.changeList(S.built, edits, computedShown());
+    $("count").textContent = rows.length ? `${rows.length} ${rows.length === 1 ? "change" : "changes"}` : "No changes";
+    $("undo").disabled = !UNDO.length || !canEdit();
+    $("reset").disabled = !S.edited || !canEdit();
+    $("copy").disabled = !S.edited;
+    $("finish-line").textContent = S.cycle ? "Finish: can't be recomputed while the links loop." : finishText();
+    $("pin-note").hidden = pinOK();
+    if (!S.edited) $("reset-confirm").hidden = true;
+    saveBar();
+  }
+
+  // ---- Review and Save ----------------------------------------------------------
+
+  const newRequestId = () => (crypto.randomUUID ? crypto.randomUUID()
+    : "r-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12));
+
+  // Edits are frozen while a save is out, while its outcome is unknown, and
+  // until the read after a commit arrives.
+  const canEdit = () => phase !== "saving" && phase !== "unknown" && !reread;
+
+  function resetPlan() {
+    plan = null;
+    if (phase !== "saving" && phase !== "unknown") phase = "editing";
+  }
+
+  function saveBar() {
+    const n = S ? ScheduleChanges.changeSet(S.built, edits).length : 0;
+    const reviewed = phase === "reviewed" && plan && plan.preview;
+    $("savebar").hidden = !S || (n === 0 && phase !== "unknown");
+    $("save-status").textContent =
+      phase === "previewing" ? "Checking the change with BidSheet.ai…" :
+      phase === "saving" ? "Saving to BidSheet.ai…" :
+      phase === "unknown" ? "The save may not have gone through. Retrying sends the same change, and BidSheet.ai won't apply it twice." :
+      reviewed ? "Nothing is saved yet." : reread ? "Saved. Reading the schedule back from BidSheet.ai…" :
+      conflicted.size ? "Redo or discard the edits on the marked rows to review again." : "";
+    const pl = $("plan");
+    pl.textContent = "";
+    if (reviewed) {
+      const w = Array.isArray(plan.preview.warnings) ? plan.preview.warnings : [];
+      pl.textContent = [ScheduleChanges.planFinish(plan.preview, fmtDate) || "Finish: BidSheet.ai gave no schedule totals for this change.",
+        ...w.map((x) => `BidSheet.ai notes: ${x}`)].join("\n");
+    }
+    pl.hidden = !reviewed;
+    $("review").hidden = reviewed || phase === "unknown";
+    $("review").disabled = phase !== "editing" || reread || n === 0 || conflicted.size > 0;
+    $("save").hidden = !(reviewed || phase === "unknown");
+    $("save").textContent = phase === "unknown" ? "Try the save again" : "Save to BidSheet.ai";
+    $("save").disabled = phase === "saving";
+    $("back").hidden = !reviewed;
+  }
+
+  // The apply answers {"error": ...} in its payload, or rejects tool_error
+  // with the same document in its result. Either way, read the document.
+  function applyDoc(resOrErr) {
+    if (resOrErr && resOrErr.code === "tool_error") {
+      const r = resOrErr.result || {};
+      return r.structuredContent || null;
+    }
+    return resOrErr ? resOrErr.payload : null;
+  }
+
+  // The only write: the plan's ops, its request_id and contract 1.9. Called
+  // from Review (a dry run) and Save (the commit), each from its click.
+  function apply(dryRun) {
+    return mcp.callTool(SERVER, "apply_estimate_workbook_changes", {
+      estimate_id: estimateId, ops: plan.ops, dry_run: dryRun,
+      request_id: plan.requestId, contract_version: plan.contractVersion,
+    });
+  }
+
+  // A refused set. Conflicts name rows that moved since they were read: mark
+  // them by item and activity and keep the edits. Any other refusal (a cycle
+  // a new link would close, a bad value) is shown verbatim with its op index,
+  // mapped back to the activity and link the viewer edited. p is the plan
+  // the refused set was sent under.
+  function refused(doc, p) {
+    const conflicts = Array.isArray(doc.conflicts) ? doc.conflicts : [];
+    if (conflicts.length) {
+      const names = [];
+      for (const c of conflicts) {
+        const op = c && p ? p.ops[c.op_index] : null;
+        const t = ScheduleChanges.opTarget(S.built, op);
+        if (t.key) { conflicted.add(t.key); names.push(nameOf(t.key)); }
+      }
+      saveNote("warn", "Changed in BidSheet.ai since you read it. The page has reloaded their change; check these rows and redo your edit.",
+        [`Nothing was saved. Your edits are kept. Review waits until each marked row is edited again or its edit is discarded.`,
+          names.slice(0, 6).join("; ") + (names.length > 6 ? ` and ${names.length - 6} more` : "")]);
+    } else {
+      const idx = doc.op_index;
+      const op = idx != null && p ? p.ops[idx] : null;
+      const t = ScheduleChanges.opTarget(S.built, op);
+      if (t.key) conflicted.add(t.key);
+      const msg = String(doc.error || "");
+      const verbatim = idx != null && !msg.startsWith(`op ${idx}`) ? `op ${idx}: ${msg}` : msg;
+      const what = !t.key ? "" : t.pred ? `That is your link: ${nameOf(t.key)} waits on ${nameOf(t.pred)}.`
+        : `That is your edit to ${nameOf(t.key)}.`;
+      saveNote("bad", "BidSheet.ai refused the change. Nothing was saved.", [verbatim, what]);
+    }
+    // Any refusal may follow a change made elsewhere: read the schedule again.
+    mcp.invalidate(SERVER, "get_estimate_workbook").catch(() => {});
+    resetPlan();
+  }
+
+  async function review() {
+    if (!S || phase !== "editing" || reread || conflicted.size) return;
+    const ops = ScheduleChanges.changeSet(S.built, edits);
+    if (!ops.length) return;
+    const mine = { ops, requestId: newRequestId(), contractVersion: ScheduleChanges.CONTRACT_VERSION, preview: null };
+    plan = mine;
+    phase = "previewing"; saveNote(null); refresh();
+    try {
+      const doc = applyDoc(await apply(true));
+      // An edit, another Review or a refetch replaced the plan while this was
+      // out: the answer is about a change set that is no longer under review.
+      if (plan !== mine) return;
+      if (!doc || doc.error) { refused(doc || { error: "No answer from BidSheet.ai." }, mine); return; }
+      mine.preview = doc; phase = "reviewed";
+    } catch (err) {
+      if (plan !== mine) return;
+      const doc = applyDoc(err);
+      if (doc && doc.error) { refused(doc, mine); return; }
+      const [a, b] = explain(err); saveNote("bad", a, b); resetPlan();
+    } finally {
+      refresh();
+    }
+  }
+
+  async function save() {
+    if (!plan || !(phase === "reviewed" || phase === "unknown")) return;
+    const mine = plan;
+    phase = "saving"; refresh();
+    try {
+      const doc = applyDoc(await apply(false));
+      if (plan !== mine) return; // the plan was dropped while the commit was out
+      if (!doc || doc.error) { phase = "editing"; refused(doc || { error: "No answer from BidSheet.ai." }, mine); return; }
+      const n = mine.ops.length;
+      const fin = ScheduleChanges.planFinish(doc, fmtDate);
+      plan = null; phase = "editing"; conflicted.clear();
+      // The commit's totals.after is the finish shown; the re-read clears the edits.
+      reread = true;
+      saveNote("ok", `Saved ${n} change${n === 1 ? "" : "s"} to BidSheet.ai.`,
+        [fin, doc.replayed ? "BidSheet.ai had already applied this change; it was not applied twice." : ""]);
+      await mcp.invalidate(SERVER, "get_estimate_workbook").catch(() => {});
+    } catch (err) {
+      if (plan !== mine) return;
+      const doc = applyDoc(err);
+      if (doc && doc.error) { phase = "editing"; refused(doc, mine); return; }
+      if (["server_unavailable", "upstream_error", "cancelled"].includes(err && err.code)) {
+        // Unknown outcome: keep the same ops and request_id for the retry.
+        phase = "unknown";
+        saveNote("bad", "The save may or may not have gone through.",
+          "Use “Try the save again”. It resends the same change under the same request id, so BidSheet.ai applies it at most once.");
+      } else {
+        phase = "reviewed";
+        const [a, b] = explain(err); saveNote("bad", a, b);
+      }
+    } finally {
+      refresh();
+    }
+  }
+
+  $("review").addEventListener("click", review);
+  $("save").addEventListener("click", save);
+  $("back").addEventListener("click", () => { resetPlan(); saveNote(null); refresh(); });
+
+  function copyText() {
+    const f = finishes();
+    const est = estimates.find((e) => e.id === estimateId);
+    const t = new Date();
+    const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+    return ScheduleChanges.markdown(ScheduleChanges.changeList(S.built, edits, computedShown()), {
+      title: `Schedule edits: ${(est && est.name) || `estimate ${estimateId}`}`,
+      date: today,
+      finish: S.cycle ? "" : ScheduleChanges.finishLine(f.server, f.edited, ScheduleChanges.hasClearedDuration(edits)),
+      ops: ScheduleChanges.changeSet(S.built, edits),
+    });
+  }
+
+  function copyStatus(text, bad) {
+    const s = $("copy-status");
+    s.textContent = text; s.className = "status" + (bad ? " bad" : "");
+    clearTimeout(copyStatus.timer);
+    if (!bad) copyStatus.timer = setTimeout(() => { s.textContent = ""; }, 2500);
+  }
+
+  // The clipboard is written only here, from the viewer's click.
+  $("copy").addEventListener("click", () => {
+    if (!S) return;
+    const text = copyText();
+    const refused = (err) => copyStatus(`The browser refused the copy${err && err.message ? ` (${err.message})` : ""}. Try again, or allow clipboard access for this page.`, true);
+    try {
+      navigator.clipboard.writeText(text).then(() => copyStatus("Copied: the change table and the change set.", false)).catch(refused);
+    } catch (err) {
+      refused(err);
+    }
+  });
+
+  // ---- Download Excel and Download PDF -------------------------------------------
+
+  const pad2 = (n) => String(n).padStart(2, "0");
+  const localDay = (t) => `${t.getFullYear()}-${pad2(t.getMonth() + 1)}-${pad2(t.getDate())}`;
+  const round2 = (x) => Math.round(x * 100) / 100;
+
+  // The document the writers take, built from the edited view as drawn now.
+  function exportDoc() {
+    const est = estimates.find((e) => e.id === estimateId);
+    const name = (est && est.name) || `Estimate ${estimateId}`;
+    const dates = S.axis === "date";
+    const now = new Date();
+    const rows = [];
+    let wbs = null;
+    for (const lane of S.built.server.lanes) {
+      const colour = ScheduleModel.laneColour(lane.item_id);
+      if (lane.wbs && lane.wbs !== wbs) rows.push({ group: true, level: "wbs", label: lane.wbs });
+      wbs = lane.wbs;
+      rows.push({ group: true, level: "item", label: `Item ${lane.item_number} · ${lane.description}`, colour });
+      for (const seg of lane.segments) {
+        const v = shownOf(seg), f = floatOf(seg.k);
+        rows.push({
+          key: seg.k, wbs: lane.wbs || "", item: lane.item_number,
+          activity: seg.name + (seg.batch_label ? ` · ${seg.batch_label}` : ""),
+          duration: round2(v.duration),
+          // finish is the last working day, for the text; end is exclusive, for the bars.
+          start: dates ? v.start_date : v.start, finish: dates ? v.finish_date : v.end,
+          end: dates ? v.end_date : v.end,
+          float: typeof f === "number" ? round2(f) : null,
+          preds: (PRED.get(seg.k) || []).map(linkText).join("; "),
+          edited: isEdited(seg.k), crit: isCrit(seg.k), colour,
+        });
+      }
+    }
+    const changes = ScheduleChanges.changeList(S.built, edits, computedShown());
+    const fin = finishes();
+    const when = (x) => (x.date ? { date: x.date } : `day ${wd(x.offset)}`);
+    const stamp = `${localDay(now)} ${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+    const summary = [["Estimate", name], ["Exported at", stamp]];
+    if (S.cycle) summary.push(["Computed finish", "can't be computed: the activity links loop"]);
+    else {
+      summary.push(["Computed finish", when(fin.edited)], ["BidSheet.ai's finish", when(fin.server)],
+        ["Change from BidSheet.ai's finish (WD)", round2(fin.edited.offset - fin.server.offset)]);
+    }
+    summary.push(["Edits made in this page", changes.length], ["Source", `BidSheet.ai estimate ${estimateId}, read live`]);
+    const n = ACT.size;
+    const doc = {
+      title: name,
+      subtitle: `BidSheet.ai estimate ${estimateId}, read live. ${n} ${n === 1 ? "activity" : "activities"}` +
+        (changes.length ? `, with ${changes.length} ${changes.length === 1 ? "change" : "changes"} made in this page. ` : ". ") +
+        (S.cycle ? "The links loop, so float can't be computed." : finishText()),
+      exportedAt: stamp,
+      axis: dates ? "dates" : "days",
+      rows, changes, summary,
+    };
+    // The drawing extras, only when the read carries them.
+    for (const k of ScheduleModel.extrasOf(S.model)) if (k !== "scenario") doc[k] = S.model.extras[k];
+    return doc;
+  }
+
+  function dlStatus(text, bad) {
+    const s = $("dl-status");
+    s.textContent = text; s.className = "status" + (bad ? " bad" : "");
+  }
+
+  const DL_GONE = ["unavailable", "not_granted", "capability_disabled", "capability_removed", "host_unavailable"];
+
+  // Files are saved only here, from the viewer's click. The viewer confirms
+  // each save and may refuse it: that shows in the page and is never thrown.
+  $("downloads").addEventListener("click", async (e) => {
+    const b = e.target.closest && e.target.closest("button[data-kind]");
+    if (!b || !S || !downloads) return;
+    const pdf = b.dataset.kind === "pdf";
+    let file;
+    try {
+      const doc = exportDoc();
+      const est = estimates.find((x) => x.id === estimateId);
+      file = {
+        filename: ScheduleExport.safeFilename(est && est.name, pdf ? "pdf" : "xlsx", localDay(new Date()), estimateId),
+        data: pdf ? ScheduleExport.pdfBytes(doc) : ScheduleExport.xlsxBytes(doc),
+      };
+    } catch (err) {
+      dlStatus(`Couldn't build the file${err && err.message ? ` (${err.message})` : ""}.`, true);
+      return;
+    }
+    dlStatus(`Saving ${file.filename}…`, false);
+    try {
+      await downloads.save(file);
+      dlStatus(`Saved ${file.filename}.`, false);
+    } catch (err) {
+      const code = err && err.code;
+      if (code === "rate_limited") dlStatus("Download cancelled: a save is already waiting for your answer. Try again in a moment.", true);
+      else if (DL_GONE.includes(code)) {
+        dlStatus(code === "host_unavailable" ? "Download cancelled: this app can't save files. Open the page in a browser to download." : "Download cancelled: downloads aren't available here.", true);
+        if (code !== "host_unavailable") { downloads = null; $("downloads").hidden = true; $("dl-none").hidden = false; }
+      } else dlStatus(code === "declined" ? "Download cancelled." : `Download cancelled${err && err.message ? ` (${err.message})` : ""}.`, true);
+    }
+  });
+
+  // ---- commit, Undo, Reset --------------------------------------------------
+
+  const snap = () => JSON.stringify(edits);
+
+  // After a change to `edits`: drop no-ops, keep the undo snapshot when
+  // something changed, then recompute and redraw.
+  function commit(before) {
+    if (!canEdit()) {
+      edits = JSON.parse(before);
+      say(reread ? "Saved: reading the schedule back from BidSheet.ai, one moment." : "A save is out: edits wait until BidSheet.ai answers.");
+      refresh();
+      return;
+    }
+    edits = ScheduleChanges.normalizeEdits(S.built, edits).edits;
+    dropped = []; droppedLinks = [];
+    if (before !== snap()) {
+      UNDO.push(before);
+      if (UNDO.length > UNDO_MAX) UNDO.shift();
+      // The change under review is no longer the edits: review again.
+      resetPlan();
+    }
+    // A marked row unblocks once its edit is redone or discarded.
+    keepConflicts(ScheduleChanges.settleConflicts(conflicted, JSON.parse(before), edits));
+    refresh();
+  }
+
+  function undo() {
+    if (!S || !UNDO.length || !canEdit()) return;
+    const prev = edits;
+    edits = ScheduleChanges.normalizeEdits(S.built, JSON.parse(UNDO.pop())).edits;
+    keepConflicts(ScheduleChanges.settleConflicts(conflicted, prev, edits));
+    resetPlan();
+    refresh();
+  }
+
+  $("undo").addEventListener("click", undo);
+  addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") {
+      if (e.target && e.target.matches && e.target.matches("input, select, textarea")) return; // the field's own undo
+      e.preventDefault(); undo();
+    } else if (e.key === "Escape") {
+      if (!$("reset-confirm").hidden) $("reset-confirm").hidden = true;
+      else if (LK) closeLinks();
+    }
+  });
+  // The browser's confirm dialog is blocked in the artifact sandbox: Reset asks in the page.
+  $("reset").addEventListener("click", () => { $("reset-confirm").hidden = false; $("reset-no").focus(); });
+  $("reset-no").addEventListener("click", () => { $("reset-confirm").hidden = true; });
+  $("reset-yes").addEventListener("click", () => {
+    $("reset-confirm").hidden = true;
+    if (!S) return;
+    const before = snap();
+    edits = ScheduleChanges.emptyEdits();
+    commit(before);
+    say("Back to BidSheet.ai's schedule. Undo brings your edits back.");
+  });
+
+  // ---- durations typed in the WD column --------------------------------------
+
+  $("chart").addEventListener("change", (e) => {
+    const inp = e.target.closest && e.target.closest("input[data-dur]");
+    if (!inp || !S) return;
+    const k = inp.dataset.dur, raw = inp.value.trim(), before = snap();
+    // Blank reverts this page's own edit (Clear typed duration, in the links
+    // panel, is what unsets a duration typed in BidSheet.ai).
+    if (raw === "") delete edits.dur[k];
+    else {
+      const v = Number(raw);
+      // Refused here as BidSheet.ai refuses it: > 0 and under 1,000,000 WD.
+      const problem = ScheduleChanges.durationProblem(v);
+      if (problem) {
+        say(`${problem} Clear it to go back to BidSheet.ai's.`);
+        inp.value = wd(shownOf(ACT.get(k).seg).duration);
+        return;
+      }
+      edits.dur[k] = v;
+    }
+    commit(before);
+  });
+
+  // ---- dragging a bar ---------------------------------------------------------
+  // Right end: the duration (steps of 0.5 WD, at least 0.5). Body: a pinned
+  // start date. Left end: a pinned start with the finish kept. Pins only from
+  // a read that can pin (pinOK); otherwise a drag of the body says why.
+
+  let drag = null;
+  const cal = () => S.model.calendar;
+  const halfStep = (x) => Math.max(0.5, Math.round(x * 2) / 2);
+  // Working days from a start day to a (fractional) end day.
+  function wdSpan(startDn, endF) {
+    const whole = Math.floor(endF), frac = endF - whole;
+    if (!cal()) return endF - startDn;
+    return ScheduleEngine.workingDaysBetween(cal(), isoOf(startDn), isoOf(whole)) + frac;
+  }
+  const snapWorking = (dn) => (cal() ? ScheduleEngine.nextWorkingDay(cal(), isoOf(dn)) : isoOf(dn));
+
+  function dragValue(e) {
+    const dx = e.clientX - drag.x0, days = dx / SC.ppu;
+    const { seg, mode, sp } = drag;
+    const v = shownOf(seg);
+    if (mode === "R") {
+      if (S.axis === "date") return v.start_date ? { dur: halfStep(wdSpan(sp[0], sp[1] + days)) } : null;
+      return { dur: halfStep(v.duration + days) };
+    }
+    const start = snapWorking(Math.round(sp[0] + days));
+    if (mode === "M") return { pin: start };
+    const end = v.end_date || isoOf(sp[1]);
+    const dur = cal() ? ScheduleEngine.workingDaysBetween(cal(), start, end) : dayNum(end) - dayNum(start);
+    return { pin: start, dur: halfStep(dur) };
+  }
+
+  function dragText(val) {
+    const parts = [];
+    if (val.pin) parts.push(`Start on ${fmtDate(val.pin)}`);
+    if (val.dur !== undefined) parts.push(`${wd(val.dur)} WD`);
+    return `${drag.seg.name}\n${parts.join(" · ")}\nRelease to apply; Undo takes it back.`;
+  }
+
+  const chart = $("chart");
+  chart.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || !S) return;
+    const g = e.target.closest(".g[data-k]");
+    if (!g || !ACT.has(g.dataset.k)) return;
+    const seg = ACT.get(g.dataset.k).seg;
+    const mode = e.target.classList.contains("h") ? (e.target.classList.contains("l") ? "L" : "R") : "M";
+    const allowed = canEdit() && (mode === "R" ? !S.cycle : pinOK() && !S.cycle);
+    drag = { g, seg, mode, allowed, x0: e.clientX, moved: false, sp: span(seg), left0: g.offsetLeft, width0: g.offsetWidth, val: null, warned: false };
+    try { g.setPointerCapture(e.pointerId); } catch (_) { /* capture is a nicety */ }
+    e.preventDefault();
+  });
+
+  chart.addEventListener("pointermove", (e) => {
+    if (drag) {
+      if (!drag.moved && Math.abs(e.clientX - drag.x0) < 4) return;
+      drag.moved = true;
+      if (!drag.allowed) {
+        if (!drag.warned) {
+          drag.warned = true;
+          say(S.cycle ? "The links loop, so nothing can be recomputed until the loop is broken."
+            : !canEdit() ? "A save is out: edits wait until BidSheet.ai answers."
+            : "Moving a start needs a start date on the estimate in BidSheet.ai; durations and links can be edited.");
+        }
+        return;
+      }
+      if (!drag.sp) return;
+      const val = dragValue(e);
+      if (!val) return;
+      drag.val = val;
+      const dx = e.clientX - drag.x0;
+      drag.g.classList.add("dragging");
+      if (drag.mode === "R") drag.g.style.width = `${Math.max(3, drag.width0 + dx)}px`;
+      else if (drag.mode === "M") drag.g.style.left = `${drag.left0 + dx}px`;
+      else { drag.g.style.left = `${drag.left0 + dx}px`; drag.g.style.width = `${Math.max(3, drag.width0 - dx)}px`; }
+      showTip(dragText(val), e.clientX, e.clientY);
+      return;
+    }
+    const g = e.target.closest("[data-k]");
+    hover(g && S && ACT.has(g.dataset.k) ? g.dataset.k : null, e.clientX, e.clientY);
+  });
+
+  function endDrag(e, cancelled) {
+    if (!drag) return;
+    const d = drag; drag = null;
+    hideTip();
+    if (!d.moved && !cancelled) { openLinks(d.seg.k); return; }
+    if (cancelled || !d.allowed || !d.val) { if (d.allowed) refresh(); return; }
+    const k = d.seg.k, before = snap();
+    if (d.val.dur !== undefined) edits.dur[k] = d.val.dur;
+    if (d.val.pin) edits.pin[k] = d.val.pin;
+    commit(before);
+  }
+  chart.addEventListener("pointerup", (e) => endDrag(e, false));
+  chart.addEventListener("pointercancel", (e) => endDrag(e, true));
+  chart.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const g = e.target.closest(".g[data-k]");
+    if (!g || !S || !ACT.has(g.dataset.k)) return;
+    e.preventDefault(); openLinks(g.dataset.k);
+  });
+
+  // ---- the link panel ----------------------------------------------------------
+
+  const TYPES = ["FS", "SS", "FF", "SF"];
+  const LABELS = new Map(); // datalist label -> activity key
+
+  // The datalist of activity names the add box offers: one unique label each.
+  function activityList() {
+    LABELS.clear();
+    const dl = $("lk-acts");
+    dl.replaceChildren();
+    for (const lane of S.built.server.lanes) {
+      for (const seg of lane.segments) {
+        let label = labelOf(seg, lane), i = 2;
+        while (LABELS.has(label)) label = `${labelOf(seg, lane)} #${i++}`;
+        LABELS.set(label, seg.k);
+        const o = document.createElement("option"); o.value = label; dl.append(o);
+      }
+    }
+  }
+
+  function openLinks(k) {
+    LK = k; $("links").hidden = false; hideTip(); renderLinks();
+  }
+  function closeLinks() {
+    const k = LK;
+    LK = null; $("links").hidden = true;
+    const g = k && ROWS.get(k) && ROWS.get(k).querySelector(".g");
+    if (g) g.focus();
+  }
+  $("lk-close").addEventListener("click", closeLinks);
+
+  function jumpButton(k) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "jump"; b.textContent = nameOf(k); b.dataset.jump = k;
+    return b;
+  }
+
+  function td(...kids) {
+    const c = document.createElement("td");
+    for (const kid of kids) c.append(kid);
+    return c;
+  }
+
+  function renderLinks() {
+    if (!LK) return;
+    if (!S || !ACT.has(LK)) { closeLinks(); return; }
+    const { seg, lane } = ACT.get(LK);
+    $("lk-title").textContent = labelOf(seg, lane);
+    const f = floatOf(LK);
+    $("lk-sub").textContent = `${startText(seg)} → ${endText(seg)} · ${durText(seg)} · float ${S.cycle ? "–" : ScheduleModel.floatText(f)}`;
+
+    const pin = $("lk-pin");
+    pin.replaceChildren();
+    const ph = document.createElement("h3"); ph.textContent = "Start"; pin.append(ph);
+    const pp = document.createElement("p");
+    const now = has(edits.pin, LK) ? edits.pin[LK] : (S.built.model.pinDates || {})[LK] || null;
+    const unpinned = has(edits.pin, LK) && !edits.pin[LK];
+    if (pinOK()) {
+      pp.textContent = now ? `Pinned to start on ${fmtDate(now)}${has(edits.pin, LK) ? " (edited)" : ""}.`
+        : unpinned ? "Unpinned (edited): its links place it." : "Not pinned: its links place it. Drag the bar to pin its start.";
+      pin.append(pp);
+    } else {
+      pp.className = "muted";
+      pp.textContent = (now ? `Pinned to start on ${fmtDate(now)}. ` : unpinned ? "Unpinned (edited). " : "") +
+        "Moving a start needs a start date on the estimate in BidSheet.ai; durations and links can be edited.";
+      pin.append(pp);
+    }
+    // Unpinning needs no anchor: offered whenever a pin is set.
+    if (now) {
+      const b = document.createElement("button"); b.type = "button"; b.id = "lk-unpin"; b.textContent = "Unpin";
+      b.disabled = !canEdit();
+      pin.append(b);
+    }
+
+    const dsec = $("lk-dur");
+    dsec.replaceChildren();
+    const dh = document.createElement("h3"); dh.textContent = "Duration"; dsec.append(dh);
+    const dp = document.createElement("p");
+    const cleared = has(edits.dur, LK) && edits.dur[LK] === null;
+    if (cleared) {
+      dp.textContent = `Typed duration cleared (edited): BidSheet.ai computes it when you save. Review shows the new finish.`;
+      dsec.append(dp);
+      const b = document.createElement("button"); b.type = "button"; b.id = "lk-keepdur"; b.textContent = "Keep the typed duration";
+      dsec.append(b);
+    } else if (seg.durOverride !== null && seg.durOverride !== undefined) {
+      dp.textContent = `${wd(seg.durOverride)} WD, typed in BidSheet.ai.${has(edits.dur, LK) ? ` Edited here to ${wd(edits.dur[LK])} WD.` : ""}`;
+      dsec.append(dp);
+      const b = document.createElement("button"); b.type = "button"; b.id = "lk-cleardur"; b.textContent = "Clear typed duration (use the computed one)";
+      b.disabled = !canEdit();
+      dsec.append(b);
+    } else {
+      dp.textContent = has(edits.dur, LK) ? `Edited here to ${wd(edits.dur[LK])} WD; BidSheet.ai computes it otherwise.`
+        : "Computed by BidSheet.ai from the quantity and the crew. Type a WD in the chart to set one.";
+      dp.className = "muted";
+      dsec.append(dp);
+    }
+
+    const chain = $("lk-chain");
+    chain.replaceChildren();
+    const ch = document.createElement("h3"); ch.textContent = "In its bid item"; chain.append(ch);
+    const i = lane.segments.findIndex((s) => s.k === LK);
+    const cp = document.createElement("p");
+    if (i > 0) {
+      cp.append(document.createTextNode("Follows "), jumpButton(lane.segments[i - 1].k),
+        document.createTextNode(" in this bid item (finish to start). This comes from the bid item's order and is fixed here."));
+    } else cp.textContent = "First in its bid item: no activity before it in the bid item's order.";
+    chain.append(cp);
+
+    const body = $("lk-preds");
+    body.replaceChildren();
+    const list = ScheduleChanges.linksOf(S.built, edits, LK);
+    const server = ScheduleChanges.serverLinks(S.built, LK);
+    const drv = S.cycle ? null : S.fwd.drv[LK];
+    if (!list.length) {
+      const tr = document.createElement("tr");
+      const c = td(); c.className = "muted"; c.textContent = "No links of its own."; tr.append(c); body.append(tr);
+    }
+    list.forEach(([pk, type, lag], idx) => {
+      const tr = document.createElement("tr");
+      tr.dataset.i = String(idx);
+      const o = server.find((x) => x[0] === pk);
+      tr.className = (pk === drv ? "drv" : "") + (!o || o[1] !== type || Math.abs(o[2] - lag) > 1e-9 ? " new" : "");
+      const sel = document.createElement("select"); sel.className = "ty"; sel.setAttribute("aria-label", "Link type");
+      for (const t of TYPES) { const op = document.createElement("option"); op.textContent = t; sel.append(op); }
+      sel.value = TYPES.includes(type) ? type : "FS";
+      const lagIn = document.createElement("input"); lagIn.className = "lag"; lagIn.type = "number"; lagIn.step = "any";
+      lagIn.value = wd(lag); lagIn.setAttribute("aria-label", "Lag in working days");
+      const x = document.createElement("button"); x.type = "button"; x.className = "x"; x.textContent = "×";
+      x.setAttribute("aria-label", `Remove the link from ${nameOf(pk)}`); x.title = "Remove this link";
+      const who = ACT.has(pk) ? jumpButton(pk) : document.createTextNode(`${pk} (not scheduled)`);
+      tr.append(td(who), td(sel), td(lagIn), td(x));
+      if (pk === drv) tr.title = "This link sets its start";
+      body.append(tr);
+    });
+    $("lk-restore").disabled = !has(edits.links, LK);
+    $("lk-loop").hidden = !S.cycle;
+
+    const sb = $("lk-succs");
+    sb.replaceChildren();
+    const su = SUCC.get(LK) || [];
+    if (!su.length) {
+      const tr = document.createElement("tr"); const c = td(); c.className = "muted"; c.textContent = "None."; tr.append(c); sb.append(tr);
+    }
+    for (const s of su) {
+      const tr = document.createElement("tr");
+      const what = s.chain ? "next in its bid item" : `${s.type}${s.lag ? ` ${s.lag > 0 ? "+" : "−"}${wd(Math.abs(s.lag))}` : ""}`;
+      tr.append(td(jumpButton(s.k)), td(document.createTextNode(what)));
+      sb.append(tr);
+    }
+  }
+
+  const REFUSED = {
+    self: () => "An activity can't wait on itself.",
+    duplicate: () => "That activity is already a predecessor.",
+    loop: () => "Refused: that link would make a loop.",
+  };
+
+  // A new predecessor list for the open activity: refused as BidSheet.ai's
+  // dry run would refuse it (the loop check is the engine's own forward pass).
+  function setLinks(list) {
+    const reason = ScheduleChanges.refuseLinks(S.built, edits, LK, list, ScheduleEngine);
+    if (reason) { say(REFUSED[reason]()); renderLinks(); return false; }
+    const before = snap();
+    edits.links[LK] = list;
+    commit(before);
+    return true;
+  }
+
+  $("links").addEventListener("change", (e) => {
+    const tr = e.target.closest("tr[data-i]");
+    if (!tr || !LK || !S) return;
+    const list = ScheduleChanges.linksOf(S.built, edits, LK);
+    const p = list[Number(tr.dataset.i)];
+    if (!p) return;
+    if (e.target.matches("select.ty")) p[1] = e.target.value;
+    if (e.target.matches("input.lag")) {
+      const v = Number(e.target.value);
+      const problem = e.target.value.trim() === "" ? "Lag is a number of working days (negative for a lead)." : ScheduleChanges.lagProblem(v);
+      if (problem) { say(problem); renderLinks(); return; }
+      p[2] = v;
+    }
+    setLinks(list);
+  });
+
+  $("links").addEventListener("click", (e) => {
+    if (!LK || !S) return;
+    const j = e.target.closest("[data-jump]");
+    if (j) {
+      const k = j.dataset.jump;
+      const row = ROWS.get(k);
+      if (row) row.scrollIntoView({ block: "center" });
+      openLinks(k);
+      return;
+    }
+    if (e.target.matches("button.x")) {
+      const i = Number(e.target.closest("tr").dataset.i);
+      setLinks(ScheduleChanges.linksOf(S.built, edits, LK).filter((_, n) => n !== i));
+      return;
+    }
+    if (e.target.id === "lk-unpin") {
+      const before = snap();
+      edits.pin[LK] = null;
+      commit(before);
+    }
+    if (e.target.id === "lk-cleardur") {
+      const before = snap();
+      edits.dur[LK] = null;
+      commit(before);
+    }
+    if (e.target.id === "lk-keepdur") {
+      const before = snap();
+      delete edits.dur[LK];
+      commit(before);
+    }
+  });
+
+  function addLink() {
+    if (!LK || !S) return;
+    const inp = $("lk-new"), label = inp.value.trim();
+    if (!label) return;
+    const pk = LABELS.get(label);
+    if (!pk) { say("Pick an activity from the list."); return; }
+    const lag = Number($("lk-new-lag").value || 0);
+    const problem = ScheduleChanges.lagProblem(lag);
+    if (problem) { say(problem); return; }
+    const list = ScheduleChanges.linksOf(S.built, edits, LK);
+    if (list.some((l) => l[0] === pk)) { say(REFUSED.duplicate()); return; }
+    if (setLinks([...list, [pk, $("lk-new-type").value, lag]])) { inp.value = ""; $("lk-new-lag").value = "0"; }
+  }
+  $("lk-add").addEventListener("click", addLink);
+  $("lk-new").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addLink(); } });
+  $("lk-restore").addEventListener("click", () => {
+    if (!LK || !S || !has(edits.links, LK)) return;
+    const server = ScheduleChanges.serverLinks(S.built, LK);
+    const rest = { ...edits, links: { ...edits.links } };
+    delete rest.links[LK];
+    if (ScheduleChanges.refuseLinks(S.built, rest, LK, server, ScheduleEngine)) { say(REFUSED.loop()); return; }
+    const before = snap();
+    delete edits.links[LK];
+    commit(before);
+  });
+
+  // ---- hover: links and the tooltip ----------------------------------------
+
+  const nameOf = (k) => NAMES.get(k) || k;
+  const linkText = (l) => `${nameOf(l.k)}${l.type !== "FS" ? " " + l.type : ""}${l.lag ? ` ${l.lag > 0 ? "+" : ""}${wd(l.lag)}` : ""}`;
+  const few = (list) => list.slice(0, 4).map(linkText).join("; ") + (list.length > 4 ? ` and ${list.length - 4} more` : "");
+
+  function tipFor(k) {
+    const { seg, lane } = ACT.get(k);
+    const lines = [seg.name + (seg.batch_label ? ` · ${seg.batch_label}` : ""), `Item ${lane.item_number} · ${lane.description}`];
+    lines.push(`${startText(seg)} → ${endText(seg)} · ${durText(seg)}`);
+    if (S.cycle) lines.push("Total float: can't be computed (the links loop)");
+    else lines.push(`Total float: ${ScheduleModel.floatText(floatOf(k))}${isCrit(k) ? ", critical" : ""} (computed in this page)`);
+    const who = [seg.crew && `Crew ${seg.crew}`, seg.cost_code && `cost code ${seg.cost_code}`].filter(Boolean).join(" · ");
+    if (who) lines.push(who);
+    if (seg.manhours) lines.push(`${wd(seg.manhours)} manhours`);
+    const drv = S.cycle ? null : S.fwd.drv[k];
+    if (drv) lines.push(`Driven by ${nameOf(drv)}`);
+    const pr = PRED.get(k) || [], su = SUCC.get(k) || [];
+    if (pr.length) lines.push(`Waits on: ${few(pr)}`);
+    if (su.length) lines.push(`Then: ${few(su)}`);
+    if (seg.overridden) lines.push("Duration or start set by hand in BidSheet.ai");
+    if (isEdited(k)) lines.push("Edited in this page");
+    if (S.diff.includes(k)) lines.push("The page's own schedule puts this elsewhere; BidSheet.ai's is shown.");
+    lines.push("Click to edit its links");
+    return lines.join("\n");
+  }
+
+  function hideTip() { $("tip").hidden = true; }
+  function showTip(text, x, y) {
+    const tip = $("tip");
+    tip.textContent = text; tip.hidden = false;
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = `${Math.max(8, Math.min(x + 14, innerWidth - w - 8))}px`;
+    tip.style.top = `${Math.max(8, Math.min(y + 16, innerHeight - h - 8))}px`;
+  }
+
+  function hover(k, x, y) {
+    if (HOV !== k) {
+      for (const r of $("chart").querySelectorAll(".hl-p, .hl-s")) r.classList.remove("hl-p", "hl-s");
+      HOV = k;
+      if (k) {
+        for (const l of PRED.get(k) || []) { const r = ROWS.get(l.k); if (r) r.classList.add("hl-p"); }
+        for (const l of SUCC.get(k) || []) { const r = ROWS.get(l.k); if (r) r.classList.add("hl-s"); }
+      }
+    }
+    if (k) showTip(tipFor(k), x, y); else hideTip();
+  }
+
+  chart.addEventListener("pointerleave", () => { if (!drag) hover(null); });
+  chart.addEventListener("focusin", (e) => {
+    const g = e.target.closest(".g[data-k]"); if (!g || !S || !ACT.has(g.dataset.k)) return;
+    const r = g.getBoundingClientRect();
+    hover(g.dataset.k, r.left, r.bottom);
+  });
+  chart.addEventListener("focusout", () => hover(null));
+  $("box").addEventListener("scroll", () => { if (HOV && !drag) hover(null); }, { passive: true });
+
+  function rezoom(d) {
+    if (!S) return;
+    const box = $("box");
+    const frac = box.scrollWidth > box.clientWidth ? box.scrollLeft / (box.scrollWidth - box.clientWidth) : 0;
+    const top = box.scrollTop;
+    zi = Math.max(0, Math.min(ZOOMS.length - 1, zi + d));
+    draw(); summary();
+    box.scrollTop = top;
+    box.scrollLeft = frac * Math.max(0, box.scrollWidth - box.clientWidth);
+  }
+  $("zin").addEventListener("click", () => rezoom(1));
+  $("zout").addEventListener("click", () => rezoom(-1));
+
+  // ---- the read -------------------------------------------------------------
+
+  function clear() {
+    S = null; ACT = new Map(); PRED = new Map(); SUCC = new Map(); SHOWN = new Map();
+    draw(); setNotes([]);
+    for (const id of ["summary", "legend", "about", "fresh", "editbar", "reset-confirm", "links"]) $(id).hidden = true;
+    LK = null;
+  }
+
+  // A new estimate starts with no edits and an empty undo history.
+  function forgetEdits() {
+    edits = ScheduleChanges.emptyEdits(); UNDO = []; dropped = []; droppedLinks = []; NAMES.clear(); drawnEdits = null;
+    phase = "editing"; plan = null; conflicted.clear(); reread = false; saveNote(null);
+  }
+
+  // A server below contract 1.9 (or one that refused the include) has no
+  // schedule section to draw. There is no fallback read.
+  const NEEDS_19 = "This page needs BidSheet.ai's schedule contract (1.9).";
+  const aboutInclude = (text) => /\binclude\b/i.test(String(text || ""));
+  function needsContract(detail) {
+    clear(); setEmpty("No schedule to show", "");
+    notice("bad", NEEDS_19, detail || "This BidSheet.ai doesn't send the schedule section yet. Reload once it does.");
+  }
+
+  function watchSchedule(id) {
+    if (unwatch) { unwatch(); unwatch = null; }
+    clear();
+    forgetEdits();
+    if (id == null) { setEmpty("Your schedule will appear here", "Pick an estimate above. Its activities are drawn as BidSheet.ai schedules them."); return; }
+    setEmpty("Loading the schedule from BidSheet.ai…", "");
+    unwatch = mcp.watchTool(SERVER, "get_estimate_workbook", { estimate_id: id, include: ["schedule"] }, (ev) => {
+      if (ev.type === "data") {
+        const p = ev.result.payload;
+        if (p && p.error && aboutInclude(p.error)) { needsContract(String(p.error)); return; }
+        if (!p || p.error) {
+          clear(); setEmpty("No schedule to show", "");
+          notice("bad", "BidSheet.ai couldn't open this estimate's schedule.", String((p && p.error) || ""));
+          return;
+        }
+        if (!ScheduleModel.hasSchedule(p)) { needsContract(); return; }
+        notice(null);
+        load(p); setFresh(ev.result);
+      } else {
+        if (ev.error && ev.error.code === "tool_error" && aboutInclude(ev.error.message)) { needsContract(String(ev.error.message)); return; }
+        if (reread) { reread = false; edits = ScheduleChanges.emptyEdits(); UNDO = []; if (S) refresh(); }
+        const [a, b] = explain(ev.error);
+        const retract = ["needs_reauth", "server_not_connected", "blocked_by_policy", "approval_required", "not_in_manifest"].includes(ev.error && ev.error.code);
+        if (retract || !S) { clear(); setEmpty("No schedule to show", ""); }
+        notice(retract ? "bad" : "warn", a, b);
+      }
+    }, { refetchInterval: 120000 });
+  }
+
+  function pickFromHash() {
+    const m = /^#estimate-(\d+)$/.exec(location.hash);
+    return m ? Number(m[1]) : null;
+  }
+
+  $("estimate").addEventListener("change", (e) => {
+    if (phase === "saving" || phase === "unknown") { e.target.value = String(estimateId ?? ""); say("A save is out: finish it before opening another estimate."); return; }
+    const v = e.target.value;
+    estimateId = v ? Number(v) : null;
+    try { history.replaceState(null, "", v ? `#estimate-${v}` : "#"); } catch (_) { location.hash = v ? `estimate-${v}` : ""; }
+    const est = estimates.find((x) => x.id === estimateId);
+    $("title").textContent = (est && est.name) || "Estimate Schedule";
+    notice(null);
+    watchSchedule(estimateId);
+  });
+
+  // Downloads light up when the capability resolves; null (outsiders, or a
+  // view that can't save) hides the buttons and says so. It can take a while
+  // to resolve, so it never holds up the schedule.
+  (async () => {
+    try {
+      downloads = window.claude && window.claude.use ? await window.claude.use("downloads") : null;
+    } catch (_) {
+      downloads = null;
+    }
+    $("downloads").hidden = !downloads;
+    $("dl-none").hidden = Boolean(downloads);
+  })();
+
+  (async () => {
+    mcp = await (window.claude && window.claude.use ? window.claude.use("mcp") : Promise.resolve(null));
+    if (!mcp) {
+      $("estimate").replaceChildren(Object.assign(document.createElement("option"), { textContent: "BidSheet.ai unavailable here" }));
+      notice("bad", "This page can't reach BidSheet.ai in this view.",
+        "Open it on claude.ai or in the Claude desktop app, signed in to your organization, with the BidSheet.ai connector added.");
+      setEmpty("No schedule to show", "");
+      return;
+    }
+    estimateId = pickFromHash();
+    mcp.watchTool(SERVER, "list_estimates", null, (ev) => {
+      if (ev.type === "data") {
+        const p = ev.result.payload;
+        estimates = Array.isArray(p) ? p : (p && Array.isArray(p.result) ? p.result : []);
+        renderEstimates();
+      } else {
+        const [a, b] = explain(ev.error);
+        notice("bad", a, b);
+        $("estimate").replaceChildren(Object.assign(document.createElement("option"), { textContent: "Couldn't load estimates" }));
+      }
+    });
+    if (estimateId != null) watchSchedule(estimateId);
+  })();
+})();
+</script>

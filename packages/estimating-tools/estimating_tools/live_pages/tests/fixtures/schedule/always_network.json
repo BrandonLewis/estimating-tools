@@ -1,0 +1,29 @@
+{
+  "about": "Contract 1.9's default (#1992): the network always runs, pins included, even with no edges. These three cases are three of #1992's four no-edge tests (BidManager Projects/tests/test_schedule_overlay_network.py, commit 9d7fe4cf); the fourth, an unrelated edge changes nothing, is in schedule_engine.test.mjs. Synthetic ids.",
+  "cases": [
+    {
+      "name": "no overrides and no edges: unchanged (back-to-back)",
+      "source": "#1992: with no overrides and no edges, the schedule is unchanged",
+      "model": {"lanes": [{"item_id": 201, "segments": [{"key": "a1", "duration": 5}, {"key": "a2", "duration": 1}, {"key": "a3", "duration": 3}]}],
+                "edges": [], "anchor": "2026-03-02", "calendar": null},
+      "expect": {"cycle": false, "start": {"201|a1": 0, "201|a2": 5, "201|a3": 6}, "end": {"201|a1": 5, "201|a2": 6, "201|a3": 9}}
+    },
+    {
+      "name": "no edges: a duration override reflows the later bars in its lane",
+      "source": "#1992: with no edges, a duration override reflows the later bars in its lane",
+      "model": {"lanes": [{"item_id": 201, "segments": [{"key": "a1", "duration": 5}, {"key": "a2", "duration": 1}, {"key": "a3", "duration": 3}]}],
+                "edges": [], "anchor": "2026-03-02", "calendar": null},
+      "expect": {"cycle": false, "start": {"201|a1": 0, "201|a2": 5, "201|a3": 6}, "end": {"201|a3": 9},
+                 "dates": {"201|a2": {"start": "2026-03-07", "end": "2026-03-08"}, "201|a3": {"start": "2026-03-08", "end": "2026-03-11"}}}
+    },
+    {
+      "name": "no edges: a pinned start moves its successors",
+      "source": "#1992: with no edges, a pinned start moves its successors",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 2}, {"key": "b", "duration": 1}, {"key": "c", "duration": 2}]}],
+                "edges": [], "pinDates": {"1|b": "2026-03-09"}, "anchor": "2026-03-02",
+                "calendar": {"weekdays": [0, 1, 2, 3, 4], "holidays": []}},
+      "expect": {"cycle": false, "pins": {"1|b": 5}, "start": {"1|a": 0, "1|b": 5, "1|c": 6},
+                 "dates": {"1|b": {"start": "2026-03-09", "end": "2026-03-10"}, "1|c": {"start": "2026-03-10", "end": "2026-03-12"}}}
+    }
+  ]
+}
