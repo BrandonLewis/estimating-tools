@@ -43,19 +43,22 @@ silent misprice (contract rule 14).
 ## The exchange contract, in one screen
 
 The full contract is `docs/estimate-exchange-contract.md` in the estimating-tools repo
-(contract 1.8); where this summary is shorter or differs, the full contract governs.
+(contract 1.9); where this summary is shorter or differs, the full contract governs.
 
 - An op is `{op, ref, v, fields}`. `ref` is the row's integer id, `new:<token>` for a row
   created earlier in the set, or none for a `section.upsert` that creates. `v` is the row's
   fingerprint from the read: on every update and delete, never on a create or a `new:` row.
-- The 31 ops: `estimate.update`; `item.update`; `section.upsert`, `section.delete`;
+- The 36 ops: `estimate.update`; `item.update`; `section.upsert`, `section.delete`;
   `bid_totals.set`; `element.create`, `element.update`, `element.delete`,
   `element.set_quantity`; `activity.create`, `activity.update`, `activity.delete`,
   `activity.move`, `activity.set_links`, `activity.set_spread`, `activity.set_crew`;
   `step.add`, `step.update`, `step.delete`, `step.move`; `resource.create`,
   `resource.update`, `resource.delete`, `resource.move`; `crew.update`,
   `crew.update_members`, `crew.fork`; `package.update`, `package_member.add`,
-  `package_member.move`, `package_member.remove` (1.8; this reader sends none).
+  `package_member.move`, `package_member.remove` (1.8; this reader sends none);
+  `schedule.set`, `dependency.create`, `dependency.update`, `dependency.delete`,
+  `calendar.set` (1.9, with `estimate.update`'s `schedule_start_date`; this reader sends
+  none, the schedule live page sends `schedule.set` and the `dependency` ops).
 - One transaction: any refusal refuses the whole set (the op index and why); a conflict
   lists every row whose `v` moved. The dry run is the default and rolls back; its totals are
   what the apply produces when nothing changes in between. At most 5,000 ops. A repeat of an

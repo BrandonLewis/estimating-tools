@@ -1,0 +1,131 @@
+{
+  "about": "The date layer. Ported cases cite BidManager Projects/tests/test_schedule_overlay.py and test_schedule_overlay_working_calendar.py; a model's pinDates are the stored start dates (an override's start_date).",
+  "cases": [
+    {
+      "name": "no anchor and no stored start leaves dates null",
+      "source": "test_schedule_overlay.py::test_no_anchor_no_override_leaves_dates_none",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 2}]}], "edges": [], "anchor": null, "calendar": null},
+      "expect": {"dates": null}
+    },
+    {
+      "name": "the anchor dates the offset",
+      "source": "test_schedule_overlay.py::test_anchor_default_dates_from_offset",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 2}]}], "edges": [], "anchor": "2026-09-01", "calendar": null},
+      "expect": {"dates": {"1|a": {"start": "2026-09-01", "end": "2026-09-03"}}}
+    },
+    {
+      "name": "a stored start date wins",
+      "source": "test_schedule_overlay.py::test_stored_override_wins_and_flags",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 5}]}], "edges": [], "anchor": "2026-09-01", "calendar": null,
+                "pinDates": {"1|a": "2026-09-10"}},
+      "expect": {"dates": {"1|a": {"start": "2026-09-10", "end": "2026-09-15"}}}
+    },
+    {
+      "name": "a duration-only override keeps the anchor default start",
+      "source": "test_schedule_overlay.py::test_duration_only_override_keeps_the_anchor_default_start",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 5}]}], "edges": [], "anchor": "2026-09-01", "calendar": null},
+      "expect": {"dates": {"1|a": {"start": "2026-09-01", "end": "2026-09-06"}}}
+    },
+    {
+      "name": "a stored start dates its activity even with no anchor",
+      "source": "test_schedule_overlay.py::test_start_only_override_keeps_the_computed_duration",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 2}, {"key": "b", "duration": 1}]}], "edges": [], "anchor": null, "calendar": null,
+                "pinDates": {"1|a": "2026-09-10"}},
+      "expect": {"dates": {"1|a": {"start": "2026-09-10", "end": "2026-09-12"}, "1|b": {"start": null, "end": null}}}
+    },
+    {
+      "name": "no calendar is plain 7-day maths",
+      "source": "test_schedule_overlay_working_calendar.py::test_null_calendar_matches_todays_math",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 2}]}], "edges": [], "anchor": "2026-09-03", "calendar": null},
+      "expect": {"dates": {"1|a": {"start": "2026-09-03", "end": "2026-09-05"}}}
+    },
+    {
+      "name": "a calendar skips the weekend in the end date",
+      "source": "test_schedule_overlay_working_calendar.py::test_calendar_skips_weekend_in_end_date",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 2}]}], "edges": [], "anchor": "2026-09-03",
+                "calendar": {"weekdays": [0, 1, 2, 3, 4], "holidays": []}},
+      "expect": {"dates": {"1|a": {"start": "2026-09-03", "end": "2026-09-07"}}}
+    },
+    {
+      "name": "an anchor on a weekend snaps forward",
+      "source": "test_schedule_overlay_working_calendar.py::test_anchor_on_weekend_snaps_forward",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 1}]}], "edges": [], "anchor": "2026-09-05",
+                "calendar": {"weekdays": [0, 1, 2, 3, 4], "holidays": []}},
+      "expect": {"dates": {"1|a": {"start": "2026-09-07", "end": "2026-09-08"}}}
+    },
+    {
+      "name": "a stored start on a weekend is honoured literally, not snapped",
+      "source": "test_schedule_overlay_working_calendar.py::test_explicit_override_start_is_honored_literally",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 1}]}], "edges": [], "anchor": "2026-09-03",
+                "calendar": {"weekdays": [0, 1, 2, 3, 4], "holidays": []}, "pinDates": {"1|a": "2026-09-05"}},
+      "expect": {"dates": {"1|a": {"start": "2026-09-05", "end": "2026-09-07"}}}
+    },
+    {
+      "name": "a holiday mid-span pushes the end out",
+      "source": "test_schedule_overlay_working_calendar.py::test_holiday_midspan_pushes_end_out",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 2}]}], "edges": [], "anchor": "2026-09-03",
+                "calendar": {"weekdays": [0, 1, 2, 3, 4], "holidays": ["2026-09-04"]}},
+      "expect": {"dates": {"1|a": {"start": "2026-09-03", "end": "2026-09-08"}}}
+    },
+    {
+      "name": "an overridden duration counts in working days",
+      "source": "test_schedule_overlay_working_calendar.py::test_override_duration_counts_in_working_days",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 3}]}], "edges": [], "anchor": "2026-09-03",
+                "calendar": {"weekdays": [0, 1, 2, 3, 4], "holidays": []}},
+      "expect": {"dates": {"1|a": {"start": "2026-09-03", "end": "2026-09-08"}}}
+    },
+    {
+      "name": "decimal durations round half up on 7-day maths (2.5 -> 3, 2.4 -> 2)",
+      "source": "synthetic: schedule_overlay._add_days quantizes ROUND_HALF_UP",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 2.5}, {"key": "b", "duration": 1}]},
+                          {"item_id": 2, "segments": [{"key": "c", "duration": 2.4}, {"key": "d", "duration": 1}]}],
+                "edges": [], "anchor": "2026-09-01", "calendar": null},
+      "expect": {"dates": {"1|a": {"start": "2026-09-01", "end": "2026-09-04"}, "1|b": {"start": "2026-09-04", "end": "2026-09-05"},
+                           "2|c": {"start": "2026-09-01", "end": "2026-09-03"}, "2|d": {"start": "2026-09-03", "end": "2026-09-04"}}}
+    },
+    {
+      "name": "decimal durations round half up on working days",
+      "source": "synthetic: schedule_overlay._whole quantizes ROUND_HALF_UP",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 2.5}, {"key": "b", "duration": 1}]}], "edges": [], "anchor": "2026-09-03",
+                "calendar": {"weekdays": [0, 1, 2, 3, 4], "holidays": []}},
+      "expect": {"dates": {"1|a": {"start": "2026-09-03", "end": "2026-09-08"}, "1|b": {"start": "2026-09-08", "end": "2026-09-09"}}}
+    },
+    {
+      "name": "the same model on 7-day maths",
+      "source": "synthetic: compare with the next case",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 3}, {"key": "b", "duration": 4}]}], "edges": [], "anchor": "2026-09-03", "calendar": null},
+      "expect": {"dates": {"1|a": {"start": "2026-09-03", "end": "2026-09-06"}, "1|b": {"start": "2026-09-06", "end": "2026-09-10"}}}
+    },
+    {
+      "name": "the same model on a Mon-Fri calendar with a holiday",
+      "source": "synthetic: WorkingCalendar.add_working_days steps over the weekend and the holiday",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 3}, {"key": "b", "duration": 4}]}], "edges": [], "anchor": "2026-09-03",
+                "calendar": {"weekdays": [0, 1, 2, 3, 4], "holidays": ["2026-09-07"]}},
+      "expect": {"dates": {"1|a": {"start": "2026-09-03", "end": "2026-09-09"}, "1|b": {"start": "2026-09-09", "end": "2026-09-15"}}}
+    },
+    {
+      "name": "a stored start before the anchor is a negative 7-day pin",
+      "source": "synthetic: schedule_overlay._pin_offsets without a calendar is (start_date - anchor).days",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 2}]}, {"item_id": 2, "segments": [{"key": "c", "duration": 1}, {"key": "d", "duration": 2}]}],
+                "edges": [{"succ": [2, "d"], "pred": [1, "a"], "type": "FS", "lag": 0}],
+                "anchor": "2026-09-10", "calendar": null, "pinDates": {"2|c": "2026-09-05"}},
+      "expect": {"pins": {"2|c": -5}, "start": {"1|a": 0, "2|c": -5, "2|d": 2},
+                 "dates": {"1|a": {"start": "2026-09-10", "end": "2026-09-12"}, "2|c": {"start": "2026-09-05", "end": "2026-09-06"},
+                           "2|d": {"start": "2026-09-12", "end": "2026-09-14"}}}
+    },
+    {
+      "name": "a stored start before the anchor is a zero working-day pin",
+      "source": "synthetic: WorkingCalendar.working_days_between returns 0 when target <= base",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 2}]}], "edges": [],
+                "anchor": "2026-09-10", "calendar": {"weekdays": [0, 1, 2, 3, 4], "holidays": []}, "pinDates": {"1|a": "2026-09-05"}},
+      "expect": {"pins": {"1|a": 0}}
+    },
+    {
+      "name": "no pins exist without an anchor",
+      "source": "schedule_overlay._pin_offsets: `if anchor is None: return {}`",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 2}]}], "edges": [], "anchor": null, "calendar": null,
+                "pinDates": {"1|a": "2026-09-05"}},
+      "expect": {"pins": {}}
+    }
+  ]
+}

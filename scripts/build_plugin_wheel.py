@@ -39,16 +39,34 @@ _VOLATILE_DIST_INFO = {"RECORD", "WHEEL"}
 _METADATA_KEEP = ("Name:", "Version:", "Requires-Python:", "Requires-Dist:", "Provides-Extra:")
 
 
+#: What a package directory holds that is not source: build outputs and
+#: caches, left out of the copy a wheel is built from.
+_NOT_SOURCE = ("build", "dist", "__pycache__", ".pytest_cache")
+
+
+def _not_source(directory: str, names: list[str]) -> list[str]:
+    return [n for n in names if n in _NOT_SOURCE or n.endswith(".egg-info")]
+
+
 def build_wheel(outdir: Path, package_dir: Path) -> Path:
-    # A stale build/ is a packaging input: setuptools' build_py reuses
-    # build/lib, so a module deleted from the source tree kept shipping in the
-    # wheel as long as its copy sat there (the removed calculators did, for a
-    # release). Build from a clean directory every time.
-    shutil.rmtree(package_dir / "build", ignore_errors=True)
-    subprocess.run(
-        [sys.executable, "-m", "build", "--wheel", "--outdir", str(outdir), str(package_dir)],
-        check=True,
-    )
+    """Build ``package_dir``'s wheel into ``outdir`` from a private copy of
+    the source.
+
+    A stale ``build/`` is a packaging input: setuptools' build_py reuses
+    ``build/lib``, so a module deleted from the source tree kept shipping in
+    the wheel as long as its copy sat there (the removed calculators did, for
+    a release). And the tree's ``build/`` is shared: two builds at once (the
+    test suite's workers under ``-n auto``) cleared and filled it under each
+    other and failed (#503). So the source is copied, without build outputs,
+    into a temporary directory and built there; the tree's own ``build/`` is
+    neither read nor written."""
+    with tempfile.TemporaryDirectory(prefix="build-wheel-") as tmp:
+        source = Path(tmp) / package_dir.name
+        shutil.copytree(package_dir, source, ignore=_not_source)
+        subprocess.run(
+            [sys.executable, "-m", "build", "--wheel", "--outdir", str(outdir), str(source)],
+            check=True,
+        )
     wheels = sorted(outdir.glob("*.whl"))
     if len(wheels) != 1:
         raise SystemExit(f"expected exactly one built wheel in {outdir}, found {len(wheels)}")

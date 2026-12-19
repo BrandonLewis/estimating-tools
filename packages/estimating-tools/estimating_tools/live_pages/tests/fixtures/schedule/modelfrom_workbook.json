@@ -1,0 +1,294 @@
+{
+  "about": "Synthetic get_estimate_workbook(include=[\"schedule\"]) payload in contract 1.9's D1 shape (BidManager PR #1991, f6072ca8), for schedule_model.js modelFrom('workbook', ...). a12's duration is typed (duration_override). a21 is pinned to 2026-03-16 (offset 10 on a Mon-Fri calendar), later than its logic. finish_date is inclusive, end_date exclusive. The 1.8 item row has no wbs; item 602 carries one to show it is read when present. Ids, names and dates are made up. network: the same shape with no anchor (offsets only, no dates), a lag, and an edge whose predecessor is no longer scheduled. cycle: two items whose edges loop, as BidSheet.ai reports it (cycle_detected, back-to-back offsets).",
+  "payload": {
+    "contract_version": "1.9",
+    "estimate": {
+      "id": 60,
+      "name": "Test estimate",
+      "v": "e0e0e0e0e0e0e0e0"
+    },
+    "items": [
+      {
+        "id": 601,
+        "item_number": "10",
+        "item_code": "100",
+        "description": "Excavation",
+        "unit": "CY",
+        "v": "1111111111111111"
+      },
+      {
+        "id": 602,
+        "item_number": "20",
+        "item_code": "200",
+        "description": "Wall",
+        "unit": "CY",
+        "wbs": "2 Walls",
+        "v": "2222222222222222"
+      }
+    ],
+    "schedule": {
+      "anchor": "2026-03-02",
+      "calendar": {
+        "working_weekdays": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "holidays": [],
+        "v": "ca1e000000000003"
+      },
+      "max_days": "13",
+      "finish_date": "2026-03-18",
+      "cycle_detected": false,
+      "activities": [
+        {
+          "item_id": 601,
+          "activity_key": "a11",
+          "name": "Dig",
+          "duration_days": "4",
+          "duration_override": null,
+          "start_offset": "0",
+          "end_offset": "4",
+          "start_date": "2026-03-02",
+          "end_date": "2026-03-06",
+          "pinned_start": null,
+          "v": "5c00000000000001"
+        },
+        {
+          "item_id": 601,
+          "activity_key": "a12",
+          "name": "Haul",
+          "duration_days": "2",
+          "duration_override": "2",
+          "start_offset": "4",
+          "end_offset": "6",
+          "start_date": "2026-03-06",
+          "end_date": "2026-03-10",
+          "pinned_start": null,
+          "v": "5c00000000000002"
+        },
+        {
+          "item_id": 602,
+          "activity_key": "a21",
+          "name": "Wall pour",
+          "duration_days": "3",
+          "duration_override": null,
+          "start_offset": "10",
+          "end_offset": "13",
+          "start_date": "2026-03-16",
+          "end_date": "2026-03-19",
+          "pinned_start": "2026-03-16",
+          "v": "5c00000000000003"
+        }
+      ],
+      "edges": [
+        {
+          "id": 71,
+          "successor_item_id": 602,
+          "successor_key": "a21",
+          "predecessor_item_id": 601,
+          "predecessor_key": "a12",
+          "dep_type": "FS",
+          "lag_days": "0",
+          "v": "de00000000000071"
+        }
+      ]
+    }
+  },
+  "network": {
+    "contract_version": "1.9",
+    "items": [
+      {
+        "id": 301,
+        "item_number": "10",
+        "description": "Clearing",
+        "wbs": "1.1 Site"
+      },
+      {
+        "id": 302,
+        "item_number": "20",
+        "description": "Footing",
+        "wbs": "1.2 Structures"
+      }
+    ],
+    "schedule": {
+      "anchor": null,
+      "calendar": {
+        "working_weekdays": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "holidays": [
+          "2026-03-09"
+        ],
+        "v": "ca1e000000000081"
+      },
+      "max_days": "9",
+      "finish_date": null,
+      "cycle_detected": false,
+      "activities": [
+        {
+          "item_id": 301,
+          "activity_key": "a1",
+          "name": "Clear",
+          "duration_days": "3",
+          "duration_override": null,
+          "start_offset": "0",
+          "end_offset": "3",
+          "start_date": null,
+          "end_date": null,
+          "pinned_start": null,
+          "v": "5c00000003010000"
+        },
+        {
+          "item_id": 301,
+          "activity_key": "a2",
+          "name": "Grub",
+          "duration_days": "2",
+          "duration_override": null,
+          "start_offset": "3",
+          "end_offset": "5",
+          "start_date": null,
+          "end_date": null,
+          "pinned_start": null,
+          "v": "5c00000003010001"
+        },
+        {
+          "item_id": 302,
+          "activity_key": "b1",
+          "name": "Form and pour",
+          "duration_days": "3",
+          "duration_override": null,
+          "start_offset": "6",
+          "end_offset": "9",
+          "start_date": null,
+          "end_date": null,
+          "pinned_start": null,
+          "v": "5c00000003020002"
+        },
+        {
+          "item_id": 302,
+          "activity_key": "b2",
+          "name": "Cure",
+          "duration_days": "0",
+          "duration_override": null,
+          "start_offset": "9",
+          "end_offset": "9",
+          "start_date": null,
+          "end_date": null,
+          "pinned_start": null,
+          "v": "5c00000003020003"
+        }
+      ],
+      "edges": [
+        {
+          "id": 81,
+          "successor_item_id": 302,
+          "successor_key": "b1",
+          "predecessor_item_id": 301,
+          "predecessor_key": "a2",
+          "dep_type": "FS",
+          "lag_days": "1",
+          "v": "de00000000000081"
+        },
+        {
+          "id": 82,
+          "successor_item_id": 302,
+          "successor_key": "b1",
+          "predecessor_item_id": 999,
+          "predecessor_key": "gone",
+          "dep_type": "FS",
+          "lag_days": "0",
+          "v": "de00000000000082"
+        }
+      ]
+    }
+  },
+  "cycle": {
+    "contract_version": "1.9",
+    "items": [
+      {
+        "id": 501,
+        "item_number": "40",
+        "description": "Loop A"
+      },
+      {
+        "id": 502,
+        "item_number": "50",
+        "description": "Loop B"
+      }
+    ],
+    "schedule": {
+      "anchor": null,
+      "calendar": {
+        "working_weekdays": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "holidays": [],
+        "v": "ca1e000000000091"
+      },
+      "max_days": "4",
+      "finish_date": null,
+      "cycle_detected": true,
+      "activities": [
+        {
+          "item_id": 501,
+          "activity_key": "x1",
+          "name": "A",
+          "duration_days": "2",
+          "duration_override": null,
+          "start_offset": "0",
+          "end_offset": "2",
+          "start_date": null,
+          "end_date": null,
+          "pinned_start": null,
+          "v": "5c00000005010000"
+        },
+        {
+          "item_id": 502,
+          "activity_key": "y1",
+          "name": "B",
+          "duration_days": "2",
+          "duration_override": null,
+          "start_offset": "2",
+          "end_offset": "4",
+          "start_date": null,
+          "end_date": null,
+          "pinned_start": null,
+          "v": "5c00000005020001"
+        }
+      ],
+      "edges": [
+        {
+          "id": 91,
+          "successor_item_id": 501,
+          "successor_key": "x1",
+          "predecessor_item_id": 502,
+          "predecessor_key": "y1",
+          "dep_type": "FS",
+          "lag_days": "0",
+          "v": "de00000000000091"
+        },
+        {
+          "id": 92,
+          "successor_item_id": 502,
+          "successor_key": "y1",
+          "predecessor_item_id": 501,
+          "predecessor_key": "x1",
+          "dep_type": "FS",
+          "lag_days": "0",
+          "v": "de00000000000092"
+        }
+      ]
+    }
+  }
+}

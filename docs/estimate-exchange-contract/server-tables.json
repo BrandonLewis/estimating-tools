@@ -1,8 +1,10 @@
 {
- "bidmanager_commit": "98dd76bf5ac1b715f41a9419bd357e6627ae1212",
+ "bidmanager_commit": "b7443d57b2af180591e5d8e07cc6053d80468858",
  "fingerprints": {
   "activity": "activity_v",
+  "calendar": "calendar_v",
   "crew": "crew_v",
+  "dependency": "dependency_v",
   "element": "element_v",
   "estimate": "estimate_v",
   "item": "item_v",
@@ -10,6 +12,7 @@
   "package_member": "member_v",
   "quantity": "quantity_v",
   "resource": "resource_v",
+  "schedule": "schedule_v",
   "section": "section_v",
   "step": "step_v"
  },
@@ -56,6 +59,11 @@
    "kind": "estimate",
    "needs_v": true
   },
+  "calendar.set": {
+   "creates": false,
+   "kind": "calendar",
+   "needs_v": true
+  },
   "crew.fork": {
    "creates": false,
    "kind": "crew",
@@ -69,6 +77,21 @@
   "crew.update_members": {
    "creates": false,
    "kind": "crew",
+   "needs_v": true
+  },
+  "dependency.create": {
+   "creates": true,
+   "kind": "dependency",
+   "needs_v": false
+  },
+  "dependency.delete": {
+   "creates": false,
+   "kind": "dependency",
+   "needs_v": true
+  },
+  "dependency.update": {
+   "creates": false,
+   "kind": "dependency",
    "needs_v": true
   },
   "element.create": {
@@ -141,6 +164,11 @@
    "kind": "resource",
    "needs_v": true
   },
+  "schedule.set": {
+   "creates": false,
+   "kind": "schedule",
+   "needs_v": true
+  },
   "section.delete": {
    "creates": false,
    "kind": "section",
@@ -181,6 +209,12 @@
    "activity_id",
    "token"
   ],
+  "dependency.create": [
+   "predecessor_item_id",
+   "predecessor_key",
+   "successor_item_id",
+   "successor_key"
+  ],
   "resource.create": [
    "activity_id",
    "position"
@@ -210,6 +244,12 @@
   "crew.fork": [
    "activity_id",
    "name"
+  ],
+  "dependency.create": [
+   "predecessor_item_id",
+   "predecessor_key",
+   "successor_item_id",
+   "successor_key"
   ],
   "element.create": [
    "name"
@@ -242,6 +282,7 @@
   "activity.delete",
   "bid_totals.set",
   "crew.update_members",
+  "dependency.delete",
   "element.delete",
   "package_member.remove",
   "resource.delete",
@@ -303,6 +344,10 @@
    "structure_quantity",
    "waste_factor"
   ],
+  "calendar.set": [
+   "holidays",
+   "working_weekdays"
+  ],
   "crew.fork": [
    "members",
    "name"
@@ -310,6 +355,14 @@
   "crew.update": [
    "crew_factor",
    "hours_per_shift"
+  ],
+  "dependency.create": [
+   "dep_type",
+   "lag_days"
+  ],
+  "dependency.update": [
+   "dep_type",
+   "lag_days"
   ],
   "element.create": [
    "element_type",
@@ -333,6 +386,7 @@
    "default_work_rule_id",
    "markup_amount",
    "markup_percentage",
+   "schedule_start_date",
    "shift_hours",
    "shifts_per_week"
   ],
@@ -405,6 +459,10 @@
    "trade",
    "unit",
    "unit_cost"
+  ],
+  "schedule.set": [
+   "duration_days",
+   "start_date"
   ],
   "step.add": [
    "activity_code_id",

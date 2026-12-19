@@ -1,0 +1,114 @@
+{
+  "about": "Forward-pass cases. Ported cases cite BidManager Projects/tests/test_schedule_network.py; synthetic ones say so.",
+  "cases": [
+    {
+      "name": "the lane chain alone equals back-to-back offsets",
+      "source": "test_schedule_network.py::test_implicit_chain_reproduces_back_to_back",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 2}, {"key": "b", "duration": 3}]}], "edges": []},
+      "expect": {"cycle": false, "start": {"1|a": 0, "1|b": 2}, "end": {"1|a": 2, "1|b": 5}, "drv": {"1|a": null, "1|b": "1|a"}}
+    },
+    {
+      "name": "two lanes with no edges run in parallel from zero",
+      "source": "test_schedule_network.py::test_two_items_default_to_parallel_at_zero",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 2}]}, {"item_id": 2, "segments": [{"key": "c", "duration": 4}]}], "edges": []},
+      "expect": {"cycle": false, "start": {"1|a": 0, "2|c": 0}, "end": {"1|a": 2, "2|c": 4}}
+    },
+    {
+      "name": "an FS edge across lanes creates a gap",
+      "source": "test_schedule_network.py::test_fs_cross_item_creates_a_gap",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 2}]}, {"item_id": 2, "segments": [{"key": "c", "duration": 4}]}],
+                "edges": [{"succ": [2, "c"], "pred": [1, "a"], "type": "FS", "lag": 0}]},
+      "expect": {"cycle": false, "start": {"1|a": 0, "2|c": 2}, "end": {"2|c": 6}, "drv": {"2|c": "1|a"}}
+    },
+    {
+      "name": "an FS lag of 1",
+      "source": "test_schedule_network.py::test_fs_lag_and_lead",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 2}]}, {"item_id": 2, "segments": [{"key": "c", "duration": 4}]}],
+                "edges": [{"succ": [2, "c"], "pred": [1, "a"], "type": "FS", "lag": 1}]},
+      "expect": {"cycle": false, "start": {"2|c": 3}}
+    },
+    {
+      "name": "a negative lag (lead) of -1",
+      "source": "test_schedule_network.py::test_fs_lag_and_lead",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 2}]}, {"item_id": 2, "segments": [{"key": "c", "duration": 4}]}],
+                "edges": [{"succ": [2, "c"], "pred": [1, "a"], "type": "FS", "lag": -1}]},
+      "expect": {"cycle": false, "start": {"2|c": 1}, "end": {"2|c": 5}}
+    },
+    {
+      "name": "a lead larger than the predecessor clamps the start to zero",
+      "source": "synthetic: apply_network's max(Decimal('0'), lower[u])",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 2}]}, {"item_id": 2, "segments": [{"key": "c", "duration": 4}]}],
+                "edges": [{"succ": [2, "c"], "pred": [1, "a"], "type": "FS", "lag": -5}]},
+      "expect": {"cycle": false, "start": {"2|c": 0}, "drv": {"2|c": null}}
+    },
+    {
+      "name": "SS with lag 1",
+      "source": "test_schedule_network.py::test_ss_ff_sf_bounds",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 5}]}, {"item_id": 2, "segments": [{"key": "c", "duration": 2}]}],
+                "edges": [{"succ": [2, "c"], "pred": [1, "a"], "type": "SS", "lag": 1}]},
+      "expect": {"cycle": false, "start": {"2|c": 1}}
+    },
+    {
+      "name": "SS with lag 2",
+      "source": "synthetic, from test_schedule_network.py::test_ss_ff_sf_bounds with lag 2",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 5}]}, {"item_id": 2, "segments": [{"key": "c", "duration": 2}]}],
+                "edges": [{"succ": [2, "c"], "pred": [1, "a"], "type": "SS", "lag": 2}]},
+      "expect": {"cycle": false, "start": {"2|c": 2}, "end": {"2|c": 4}, "drv": {"2|c": "1|a"}}
+    },
+    {
+      "name": "FF",
+      "source": "test_schedule_network.py::test_ss_ff_sf_bounds",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 5}]}, {"item_id": 2, "segments": [{"key": "c", "duration": 2}]}],
+                "edges": [{"succ": [2, "c"], "pred": [1, "a"], "type": "FF", "lag": 0}]},
+      "expect": {"cycle": false, "start": {"2|c": 3}, "end": {"2|c": 5}}
+    },
+    {
+      "name": "SF with no lag clamps to zero",
+      "source": "test_schedule_network.py::test_ss_ff_sf_bounds",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 5}]}, {"item_id": 2, "segments": [{"key": "c", "duration": 2}]}],
+                "edges": [{"succ": [2, "c"], "pred": [1, "a"], "type": "SF", "lag": 0}]},
+      "expect": {"cycle": false, "start": {"2|c": 0}}
+    },
+    {
+      "name": "SF with lag 4",
+      "source": "synthetic: _bound SF = s_pred + lag - d_succ",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 5}]}, {"item_id": 2, "segments": [{"key": "c", "duration": 2}]}],
+                "edges": [{"succ": [2, "c"], "pred": [1, "a"], "type": "SF", "lag": 4}]},
+      "expect": {"cycle": false, "start": {"2|c": 2}, "end": {"2|c": 4}}
+    },
+    {
+      "name": "a missing type means FS",
+      "source": "synthetic: apply_network's d.get('dep_type') or 'FS'",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 5}]}, {"item_id": 2, "segments": [{"key": "c", "duration": 2}]}],
+                "edges": [{"succ": [2, "c"], "pred": [1, "a"], "type": null, "lag": null}]},
+      "expect": {"cycle": false, "start": {"2|c": 5}}
+    },
+    {
+      "name": "several predecessors: the latest bound wins",
+      "source": "test_schedule_network.py::test_multi_predecessor_takes_max",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 2}]}, {"item_id": 2, "segments": [{"key": "b", "duration": 5}]}, {"item_id": 3, "segments": [{"key": "c", "duration": 1}]}],
+                "edges": [{"succ": [3, "c"], "pred": [1, "a"], "type": "FS", "lag": 0}, {"succ": [3, "c"], "pred": [2, "b"], "type": "FS", "lag": 0}]},
+      "expect": {"cycle": false, "start": {"3|c": 5}, "drv": {"3|c": "2|b"}}
+    },
+    {
+      "name": "an edge to an activity outside the schedule is ignored",
+      "source": "synthetic: apply_network's `if pk in duration and sk in duration`",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 2}]}],
+                "edges": [{"succ": [1, "a"], "pred": [9, "zz"], "type": "FS", "lag": 0}]},
+      "expect": {"cycle": false, "start": {"1|a": 0}}
+    },
+    {
+      "name": "duplicate consecutive keys in a lane are not a self-edge cycle",
+      "source": "synthetic: apply_network's `prev != k` guard",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 2}, {"key": "a", "duration": 2}, {"key": "b", "duration": 1}]}, {"item_id": 2, "segments": [{"key": "c", "duration": 1}]}],
+                "edges": [{"succ": [2, "c"], "pred": [1, "b"], "type": "FS", "lag": 0}]},
+      "expect": {"cycle": false, "start": {"1|a": 0, "1|b": 2, "2|c": 3}}
+    },
+    {
+      "name": "decimal durations stay exact",
+      "source": "synthetic: Decimal offsets",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 0.1}, {"key": "b", "duration": 0.2}, {"key": "c", "duration": 2.2}]}], "edges": []},
+      "expect": {"cycle": false, "start": {"1|a": 0, "1|b": 0.1, "1|c": 0.3}, "end": {"1|c": 2.5}}
+    }
+  ]
+}

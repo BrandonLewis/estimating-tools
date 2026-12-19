@@ -7,7 +7,7 @@ deleted. `python -m build` ran in `packages/estimating-tools/`, where a stale
 `build/lib`. The wheel drift guard could not see it: it compares a fresh build
 with the committed wheel, and both were built the same way, so they agreed.
 
-`build_plugin_wheel.py` now clears `build/` before building. This test is the
+`build_plugin_wheel.py` now builds from a copy of the source without `build/`. This test is the
 check the drift guard structurally cannot be: it compares the committed wheel
 against the SOURCE tree, so a module that exists only in the wheel fails.
 """
@@ -39,7 +39,7 @@ def test_committed_wheels_ship_only_modules_the_source_tree_has():
         ghosts = sorted(shipped - src)
         assert not ghosts, (
             f"{wheel.relative_to(ROOT)} ships {len(ghosts)} module(s) with no source, e.g. {ghosts[:5]} — "
-            "a stale build/ dir fed the build; rerun scripts/build_plugin_wheel.py (it now cleans build/) "
+            "a stale build/ dir fed the build; rerun scripts/build_plugin_wheel.py (it builds from a clean copy) "
             "and openworker/port_skills.py"
         )
         missing = sorted(src - shipped)

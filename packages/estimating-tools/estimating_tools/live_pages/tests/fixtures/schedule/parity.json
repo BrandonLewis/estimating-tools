@@ -1,0 +1,22 @@
+{
+  "about": "Parity against a payload shaped like BidManager's serialize_estimate_schedule (offsets as Decimal strings). Synthetic ids.",
+  "model": {"lanes": [{"item_id": 101, "segments": [{"key": "a1", "duration": 2}, {"key": "a2", "duration": 1.5}]},
+                      {"item_id": 102, "segments": [{"key": "a3", "duration": 3}]}],
+            "edges": [{"succ": [102, "a3"], "pred": [101, "a2"], "type": "FS", "lag": 1}],
+            "anchor": "2026-03-02", "calendar": null},
+  "server": {
+    "estimate_id": 1, "cycle_detected": false, "working_weekdays": null, "holidays": [],
+    "edges": [{"successor_item_id": 102, "successor_key": "a3", "predecessor_item_id": 101, "predecessor_key": "a2", "dep_type": "FS", "lag_days": "1"}],
+    "lanes": [
+      {"estimate_item_id": 101, "segments": [
+        {"activity_key": "a1", "start_offset": "0", "duration_days": "2", "end_offset": "2", "start_date": "2026-03-02", "end_date": "2026-03-04", "is_overridden": false},
+        {"activity_key": "a2", "start_offset": "2", "duration_days": "1.5", "end_offset": "3.5", "start_date": "2026-03-04", "end_date": "2026-03-06", "is_overridden": false}]},
+      {"estimate_item_id": 102, "segments": [
+        {"activity_key": "a3", "start_offset": "4.5", "duration_days": "3", "end_offset": "7.5", "start_date": "2026-03-07", "end_date": "2026-03-10", "is_overridden": false}]}
+    ]
+  },
+  "drift": [
+    {"lane": 1, "segment": 0, "field": "start_offset", "value": "4"},
+    {"lane": 1, "segment": 0, "field": "end_date", "value": "2026-03-11"}
+  ]
+}

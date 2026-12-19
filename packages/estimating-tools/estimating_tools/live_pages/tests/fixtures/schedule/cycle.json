@@ -1,0 +1,26 @@
+{
+  "about": "Cycles. Ported from BidManager Projects/tests/test_schedule_network.py.",
+  "cases": [
+    {
+      "name": "a cycle gives cycle: true and no offsets",
+      "source": "test_schedule_network.py::test_cycle_is_guarded_and_flagged",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 2}]}, {"item_id": 2, "segments": [{"key": "c", "duration": 4}]}],
+                "edges": [{"succ": [1, "a"], "pred": [2, "c"], "type": "FS", "lag": 0}, {"succ": [2, "c"], "pred": [1, "a"], "type": "FS", "lag": 0}]},
+      "expect": {"cycle": true, "start": {}, "end": {}}
+    },
+    {
+      "name": "removing the back edge clears the cycle",
+      "source": "test_schedule_network.py::test_a_clean_pass_clears_a_cycle_flag_from_an_earlier_run",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 2}]}, {"item_id": 2, "segments": [{"key": "c", "duration": 4}]}],
+                "edges": [{"succ": [2, "c"], "pred": [1, "a"], "type": "FS", "lag": 0}]},
+      "expect": {"cycle": false, "start": {"2|c": 2}}
+    },
+    {
+      "name": "an edge against the lane chain is a cycle",
+      "source": "synthetic: the implicit lane edge a -> b plus an explicit b -> a",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 2}, {"key": "b", "duration": 1}]}],
+                "edges": [{"succ": [1, "a"], "pred": [1, "b"], "type": "SS", "lag": 0}]},
+      "expect": {"cycle": true, "start": {}, "end": {}}
+    }
+  ]
+}

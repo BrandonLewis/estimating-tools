@@ -1,0 +1,52 @@
+{
+  "about": "The page's own backward pass (BidSheet.ai has none). Synthetic cases: late finish is max(end) over all activities; float = late start - early start.",
+  "cases": [
+    {
+      "name": "a chain off the critical path has float equal to the gap",
+      "source": "synthetic",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 5}]}, {"item_id": 2, "segments": [{"key": "b", "duration": 2}, {"key": "c", "duration": 1}]}], "edges": []},
+      "expect": {"float": {"1|a": 0, "2|b": 2, "2|c": 2}, "lateStart": {"1|a": 0, "2|b": 2, "2|c": 4}, "lateEnd": {"1|a": 5, "2|b": 4, "2|c": 5}}
+    },
+    {
+      "name": "SS lag 3 inverts to late start minus lag",
+      "source": "synthetic",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 1}]}, {"item_id": 2, "segments": [{"key": "c", "duration": 2}]}, {"item_id": 3, "segments": [{"key": "z", "duration": 10}]}],
+                "edges": [{"succ": [2, "c"], "pred": [1, "a"], "type": "SS", "lag": 3}]},
+      "expect": {"float": {"1|a": 5, "2|c": 5, "3|z": 0}}
+    },
+    {
+      "name": "FF lag 3",
+      "source": "synthetic",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 1}]}, {"item_id": 2, "segments": [{"key": "c", "duration": 2}]}, {"item_id": 3, "segments": [{"key": "z", "duration": 10}]}],
+                "edges": [{"succ": [2, "c"], "pred": [1, "a"], "type": "FF", "lag": 3}]},
+      "expect": {"float": {"1|a": 6, "2|c": 6, "3|z": 0}}
+    },
+    {
+      "name": "SF lag 3",
+      "source": "synthetic",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 1}]}, {"item_id": 2, "segments": [{"key": "c", "duration": 2}]}, {"item_id": 3, "segments": [{"key": "z", "duration": 10}]}],
+                "edges": [{"succ": [2, "c"], "pred": [1, "a"], "type": "SF", "lag": 3}]},
+      "expect": {"float": {"1|a": 7, "2|c": 7, "3|z": 0}}
+    },
+    {
+      "name": "FS lead of -1",
+      "source": "synthetic",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 2}]}, {"item_id": 2, "segments": [{"key": "c", "duration": 2}]}, {"item_id": 3, "segments": [{"key": "z", "duration": 10}]}],
+                "edges": [{"succ": [2, "c"], "pred": [1, "a"], "type": "FS", "lag": -1}]},
+      "expect": {"float": {"1|a": 7, "2|c": 7, "3|z": 0}}
+    },
+    {
+      "name": "an edge into a pinned activity does not limit its predecessor",
+      "source": "synthetic",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 5}]}, {"item_id": 2, "segments": [{"key": "c", "duration": 2}]}, {"item_id": 3, "segments": [{"key": "z", "duration": 10}]}],
+                "edges": [{"succ": [2, "c"], "pred": [1, "a"], "type": "FS", "lag": 0}], "pins": {"2|c": 1}},
+      "expect": {"float": {"1|a": 5, "2|c": 7, "3|z": 0}}
+    },
+    {
+      "name": "decimal float",
+      "source": "synthetic",
+      "model": {"lanes": [{"item_id": 1, "segments": [{"key": "a", "duration": 0.3}]}, {"item_id": 2, "segments": [{"key": "b", "duration": 0.1}, {"key": "c", "duration": 0.1}]}], "edges": []},
+      "expect": {"float": {"1|a": 0, "2|b": 0.1, "2|c": 0.1}}
+    }
+  ]
+}

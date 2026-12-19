@@ -131,3 +131,51 @@ def test_diff_wheels_ignores_nonkept_metadata_lines(tmp_path):
     ].replace("Metadata-Version: 2.4", "Metadata-Version: 2.5")
     b = _make_wheel(tmp_path, "b.whl", changed)
     assert diff_wheels(a, b) == []
+
+
+def test_a_wheel_builds_from_a_clean_copy_and_leaves_the_tree_alone(tmp_path):
+    """#503: `build_wheel` cleared and reused the package's own `build/`, so
+    two builds at once (pytest -n auto) broke each other, and a stale
+    `build/lib` could feed the wheel. It now builds a private copy: a module
+    only a stale `build/lib` holds does not ship, and the tree's `build/` is
+    left as it was."""
+    import zipfile
+
+    pytest.importorskip("build.__main__", reason="`python -m build` is not available here")
+    from build_plugin_wheel import build_wheel
+
+    pkg = tmp_path / "toy"
+    (pkg / "toy").mkdir(parents=True)
+    (pkg / "toy" / "__init__.py").write_text("")
+    (pkg / "pyproject.toml").write_text(
+        '[build-system]\nrequires = ["setuptools>=68"]\nbuild-backend = "setuptools.build_meta"\n'
+        '[project]\nname = "toy"\nversion = "1.0"\n'
+        '[tool.setuptools]\npackages = ["toy"]\n')
+    stale = pkg / "build" / "lib" / "toy" / "ghost.py"
+    stale.parent.mkdir(parents=True)
+    stale.write_text("# deleted from the source long ago\n")
+
+    wheel = build_wheel(tmp_path / "out", pkg)
+    names = zipfile.ZipFile(wheel).namelist()
+    assert "toy/__init__.py" in names and "toy/ghost.py" not in names
+    assert stale.is_file(), "the build cleared the tree's own build/"
+    assert not list(pkg.glob("*.egg-info")), "the build wrote into the source tree"
+
+
+def test_two_wheels_build_at_once(tmp_path):
+    """The race itself: two concurrent builds of one package both succeed."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    pytest.importorskip("build.__main__", reason="`python -m build` is not available here")
+    from build_plugin_wheel import build_wheel
+
+    pkg = tmp_path / "toy"
+    (pkg / "toy").mkdir(parents=True)
+    (pkg / "toy" / "__init__.py").write_text("")
+    (pkg / "pyproject.toml").write_text(
+        '[build-system]\nrequires = ["setuptools>=68"]\nbuild-backend = "setuptools.build_meta"\n'
+        '[project]\nname = "toy"\nversion = "1.0"\n'
+        '[tool.setuptools]\npackages = ["toy"]\n')
+    with ThreadPoolExecutor(2) as pool:
+        wheels = list(pool.map(lambda n: build_wheel(tmp_path / f"out{n}", pkg), (1, 2)))
+    assert all(w.is_file() for w in wheels)
