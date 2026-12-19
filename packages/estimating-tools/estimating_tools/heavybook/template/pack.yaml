@@ -23,6 +23,11 @@ prototypes:
   crew: hb.fill.crew
   library: hb.fill.library
 navigator:
+  items:
+    sheet: cost_report
+    code: A
+    description: B
+    total: R
   templates:
     activity: hc.tpl.activity
     stepped: hc.tpl.stepped
@@ -44,7 +49,11 @@ navigator:
       columns:
         kind: A
         code: B
+        description: C
         measure: D
+        excel: E
+        server: F
+        difference: G
         status: I
   cells:
     bid_totals: hc.bid_totals
