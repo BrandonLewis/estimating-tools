@@ -128,6 +128,16 @@ bare-earth). Judgment rules, hard-won on a live bridge bid:
   False; provenance (source, work-unit vintage, quality level, applied
   datum shift) rides the element as `BIMForge_Terrain` (named
   `Pset_BimforgeTerrain` before bimforge 0.1.136).
+- **Design grades come from a `surfaces:` block** (bimforge 0.1.143). Each
+  entry is `{source: landxml, path, surface, role, name}` for a labelled
+  LandXML 1.2 TIN (run `~/.estimating/bin/est-bim landxml-surfaces FILE` to list a file's
+  surfaces and name one), or `{source: earthwork}` for an EXCAVATIONGRADE and
+  BACKFILLGRADE read off each structure excavation and backfill. Like the
+  terrain, they are reference geometry with no pay code, and takeoff skips
+  them. A LandXML file in another EPSG code is refused. A different vertical
+  datum is warned and kept with no shift, so check it.
+- **Ground surfaces are triangles** (an IfcTriangulatedFaceSet of exactly
+  the points given). `~/.estimating/bin/est-bim build --ifczip` writes the model zipped.
 - **Heavy deps are optional.** Pillow/laspy/trimesh degrade with a logged
   message; they are the `terrain` extra, installed the same way `solids` is
   (see Prerequisites). A failed

@@ -461,7 +461,7 @@ def test_require_chosen_refuses_the_unchosen_fallback_naming_both_fixes():
         fp.require_chosen(fp.bundled_pack(), "scaffold")
     message = str(exc.value)
     assert message.startswith("scaffold would use the bundled 'fieldbook' pack")
-    assert "ESTIMATING_PROFILES" in message and "--format" in message
+    assert "/estimating-core:setup" in message and "--format" in message
 
 
 def test_scaffold_verbs_are_not_supports_entries():

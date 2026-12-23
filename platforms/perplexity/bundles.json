@@ -12,7 +12,8 @@
     "review-estimate-live": "Claude Code only: publishes a claude.ai Artifact, which Perplexity cannot host",
     "schedule-live": "Claude Code only: publishes a claude.ai Artifact, which Perplexity cannot host",
     "review-quotes": "superseded by compare-quotes / apply-quotes",
-    "triage-feedback": "maintainer-only"
+    "triage-feedback": "maintainer-only",
+    "setup": "drives local CLIs (est-setup) and the local runtime"
   },
   "bundles": {
     "estimating-core": {

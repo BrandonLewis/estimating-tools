@@ -237,11 +237,16 @@ def cmd_summarize(args) -> int:
 
 def _load_profile():
     """Active org profile, or an empty one (profiles are optional here)."""
+    from estimating_tools.profiles.model import Profile
     try:
-        from estimating_tools.profiles.loader import load
+        from estimating_tools.profiles.loader import ProfileSelectionError, load
+    except ImportError:  # jsonschema missing — stay agnostic
+        return Profile(data={})
+    try:
         return load()
-    except Exception:  # jsonschema missing, malformed profile — stay agnostic
-        from estimating_tools.profiles.model import Profile
+    except ProfileSelectionError:  # ambiguous profile: main() reports it
+        raise
+    except Exception:  # malformed profile — stay agnostic
         return Profile(data={})
 
 
@@ -1155,7 +1160,15 @@ def main(argv=None) -> int:
     if argv and argv[0] not in _SUBCOMMANDS and argv[0] not in ("-h", "--help"):
         argv = ["build"] + argv
     args = _parser().parse_args(argv)
-    return args.func(args)
+    try:
+        from estimating_tools.profiles.loader import ProfileSelectionError
+    except ImportError:  # profiles extras missing: nothing can be ambiguous
+        return args.func(args)
+    try:
+        return args.func(args)
+    except ProfileSelectionError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

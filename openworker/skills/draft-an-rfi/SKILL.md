@@ -112,7 +112,7 @@ deliverable is a DRAFT — **sending stays a human act.**
    from estimating_tools.profiles.wires import to_letterhead
    from estimating_tools.docgen.docxtpl_engine import render_letterhead
 
-   template, lh_front = to_letterhead(load())   # ESTIMATING_PROFILES cascade
+   template, lh_front = to_letterhead(load())   # the active profile
    render_letterhead(template, out_docx, {**lh_front, **rfi_frontmatter},
                      body_md)
    ```

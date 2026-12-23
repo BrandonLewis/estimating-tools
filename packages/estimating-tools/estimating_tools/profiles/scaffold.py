@@ -7,13 +7,14 @@ from __future__ import annotations
 
 import argparse
 import re
+import sys
 from importlib import resources
 from pathlib import Path
 
 import yaml
 
 from estimating_tools.docgen.yaml_tree import build_tree, build_tree_from_spec
-from estimating_tools.profiles.loader import load
+from estimating_tools.profiles.loader import ProfileSelectionError, load
 from estimating_tools.profiles.model import Profile
 
 
@@ -61,6 +62,13 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     base = Path(args.parent) / args.name
+    profile = None
+    if not args.layout:
+        try:  # before mkdir, so a refusal leaves nothing behind
+            profile = load()
+        except ProfileSelectionError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
     base.mkdir(parents=True, exist_ok=True)
     if args.layout:
         try:
@@ -70,7 +78,7 @@ def main(argv=None) -> int:
             return 1
         print(f"scaffolded {base} with the '{args.layout}' canonical layout")
         return 0
-    built = materialize_tree(load(), base, {"name": args.name})
+    built = materialize_tree(profile, base, {"name": args.name})
     if built:
         print(f"scaffolded {base} from the active profile")
     else:

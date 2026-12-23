@@ -1,6 +1,6 @@
 ---
 name: create-org-profile
-description: Stand up a new organization's profile — interview for the org's letterhead, folder conventions, argot, and naming, then scaffold a schema-valid profile directory (profile.yaml + tree.yaml + letterhead.md) the customer adds to ESTIMATING_PROFILES. Local files; the profile cascades into every consumer (scaffold-project, docgen).
+description: Stand up a new organization's profile — interview for the org's letterhead, folder conventions, argot, and naming, then scaffold a schema-valid profile directory (profile.yaml + tree.yaml + letterhead.md) in the profiles folder of the estimating home and make it the active profile. Local files; the profile cascades into every consumer (scaffold-project, docgen).
 ---
 
 > **Setup:** the `est-*` tools are **not on `PATH`** — every command below names its shim under `~/.estimating/bin/`, which this plugin's SessionStart hook creates. If a shim is missing, run `python <plugin-root>/scripts/ensure_tools.py` (the plugin root is this skill's directory's grandparent); it builds the shared runtime and prints one line saying what happened. Then retry.
@@ -9,11 +9,14 @@ description: Stand up a new organization's profile — interview for the org's l
 
 Use this to onboard a new organization's profile — the small bundle of org-specific
 conventions the plugin reads (letterhead, folder conventions, argot, naming). You interview
-the org, scaffold a profile directory, and the customer adds it to `ESTIMATING_PROFILES`.
+the org, scaffold a profile directory in the estimating home's `profiles/<slug>/` folder, and make it the active profile.
+New here? `/estimating-core:setup` runs this as one step of onboarding.
 This is **local file scaffolding** — no BidSheet.ai / MCP.
 
 ## Inputs
-- A target directory to create the profile in.
+- A target directory to create the profile in — `profiles/<slug>/` in the estimating home
+  unless the user names another. Under the plugins that is `~/.estimating/profiles/<slug>/`;
+  installed by pip instead (`pip install estimating_tools`), `~/.estimating/bin/est-setup where` prints the home.
 - The org's details (gathered in the interview below).
 
 ## Workflow
@@ -70,8 +73,8 @@ This is **local file scaffolding** — no BidSheet.ai / MCP.
    <dir> --name … --fields fields.json` CLI does the same.) If a logo was named, remind the
    user to place that image file in the directory. If `build_profile_dir` raises (a blank name, a
    schema violation), surface the message and fix the input.
-4. **Activate** — tell the user to add the directory to `ESTIMATING_PROFILES` (an
-   `os.pathsep` cascade) and verify: `~/.estimating/bin/est-scaffold "<Project>"` now builds the org's folder
+4. **Activate** — run `~/.estimating/bin/est-setup done profile --path <dir>`; there is no
+   variable to set. (IT can still set `ESTIMATING_PROFILES` for a team overlay.) Verify: `~/.estimating/bin/est-scaffold "<Project>"` now builds the org's folder
    tree, and the letterhead/argot are available to docgen. Org-level profile first, then any
    agency overlay later.
 
@@ -102,8 +105,8 @@ the profile field to the file. Without it, markdown drafts remain the
 deliverable (agnostic fallback).
 
 ## Notes
-- The profile is **local files**, not BidSheet.ai data — IT provisions `ESTIMATING_PROFILES`
-  per the enterprise model. This skill makes no MCP calls.
+- The profile is **local files**, not BidSheet.ai data — IT can still provision
+  `ESTIMATING_PROFILES` as a team overlay. This skill makes no MCP calls.
 - `tree.yaml` is the folder convention `est-scaffold` reads (a YAML list; nest with `Name:`
   + indented children). `letterhead.md` is the template docgen renders. The `logo` is
   referenced only if the org provides a file — never invented.

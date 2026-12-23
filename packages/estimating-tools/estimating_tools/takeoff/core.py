@@ -39,15 +39,22 @@ def profile_waste_factors(profile=None) -> Dict[str, float]:
     no profile sets one). Waste is item-dependent org judgment (e.g.
     footing_concrete 1.15, wall_concrete 1.10) — the profile governs;
     WASTE_FACTORS above are agnostic fallbacks only. Pass ``profile`` to skip
-    ESTIMATING_PROFILES discovery. Discovery failures (profiles extras like
+    ESTIMATING_PROFILES discovery. An ambiguous profile raises
+    ProfileSelectionError. Other discovery failures (profiles extras like
     jsonschema missing, malformed profile) degrade to {} — stay agnostic."""
     if profile is None:
+        from estimating_tools.profiles.model import Profile
         try:
-            from estimating_tools.profiles.loader import load
-            profile = load()
-        except Exception:  # jsonschema missing, malformed profile — stay agnostic
-            from estimating_tools.profiles.model import Profile
+            from estimating_tools.profiles.loader import ProfileSelectionError, load
+        except ImportError:  # jsonschema missing — stay agnostic
             profile = Profile(data={})
+        else:
+            try:
+                profile = load()
+            except ProfileSelectionError:  # ambiguous profile: never hide it
+                raise
+            except Exception:  # malformed profile — stay agnostic
+                profile = Profile(data={})
     wf = profile.section("estimating").get("waste_factors")
     return dict(wf) if isinstance(wf, dict) else {}
 

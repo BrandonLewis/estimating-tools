@@ -15,8 +15,8 @@ Use this when asked to set up a new project's folder structure.
    ```bash
    ~/.estimating/bin/est-scaffold "<Project-Name>" --parent <dir>
    ```
-   The folders come from the active profile's `folder_conventions.tree` (the org
-   profile on `ESTIMATING_PROFILES`). With no profile set, it just creates the
+   The folders come from the active profile's `folder_conventions.tree`
+   (no profile yet → run /estimating-core:setup). With no profile active, it just creates the
    project directory — no error.
 3. Confirm the expected folders were created.
 

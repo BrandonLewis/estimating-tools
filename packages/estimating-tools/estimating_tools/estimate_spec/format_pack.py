@@ -657,9 +657,10 @@ def require_chosen(pack: FormatPack, verb: str) -> None:
             f"{verb} would use the bundled '{pack.name}' pack, which nothing "
             "named. Its recipes, sheet prefixes and takeoff routing are not "
             "your org's, and this verb writes a file, so the mistake would "
-            "surface later as a spec that will not build. Set "
-            "ESTIMATING_PROFILES to your org profile, or pass --format PATH "
-            "(the bundled pack's own path works, if you meant it).")
+            "surface later as a spec that will not build. Pass "
+            "--format PATH (the bundled pack's own path works, if you meant "
+            "it), or name a pack in your org profile. New here? Run "
+            "/estimating-core:setup.")
 
 
 @lru_cache(maxsize=None)
@@ -713,7 +714,8 @@ def profile_for_pack(field="format"):
     from estimating_tools.profiles.model import Profile
 
     try:
-        from estimating_tools.profiles.loader import discover, load, load_one
+        from estimating_tools.profiles.loader import (
+            ProfileSelectionError, discover, load, load_one)
     except ImportError:  # profiles extras missing: nothing can be configured
         return Profile(data={})
     dirs = discover()
@@ -731,7 +733,7 @@ def profile_for_pack(field="format"):
                 raise FormatPackError(
                     f"profile {d} sets estimating.{field} but its estimating "
                     "section failed validation and was dropped (see the warning)")
-    except FormatPackError:
+    except (FormatPackError, ProfileSelectionError):
         raise
     except Exception as exc:  # noqa: BLE001 — any load failure is fatal here
         raise FormatPackError(f"org profile could not be loaded: {exc}") from exc
