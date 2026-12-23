@@ -119,7 +119,7 @@ def runtime_home() -> Path:
     docstring for why no environment variable takes part in this."""
     override = os.environ.get(HOME_ENV)
     if override:
-        return Path(override)
+        return Path(override).expanduser()
     return Path.home() / APP
 
 
@@ -755,6 +755,31 @@ def runtime_python():
     return venv_python(rt) if rt else None
 
 
+SETUP_HINT = "; no org profile yet — run /estimating-core:setup"
+
+
+def _setup_hint(label: str) -> str:
+    """The suffix pointing a user with no org profile at /estimating-core:setup.
+
+    Only estimating-core's line carries it (calc-bim runs the same hook, and two
+    hints in one session are noise). Stdlib existence checks only -- no YAML --
+    and never raises: this is a SessionStart hook.
+    """
+    if label != "estimating-core":
+        return ""
+    try:
+        if os.environ.get("ESTIMATING_PROFILES"):
+            return ""
+        home = runtime_home()
+        if (home / "setup.yaml").exists():
+            return ""
+        if any((home / "profiles").glob("*/profile.yaml")):
+            return ""
+    except OSError:
+        return ""
+    return SETUP_HINT
+
+
 def ensure(plugin_root: str, label: str) -> str:
     """Make the shared runtime current for every wheel any plugin bundles.
 
@@ -786,7 +811,7 @@ def ensure(plugin_root: str, label: str) -> str:
         write_state(state)
         _refresh_bin(rt, state)
         names = " + ".join(f"{d} {v}" for d, v in sorted(want.items()))
-        return f"{label}: {names} ready ({rt})"
+        return f"{label}: {names} ready ({rt}){_setup_hint(label)}"
 
     found = find_python()
     if found is None:
@@ -834,7 +859,7 @@ def ensure(plugin_root: str, label: str) -> str:
     _refresh_bin(rt, state)
     prune([n for n in (name, state.get("previous")) if n])
     names = " + ".join(f"{d} {v}" for d, v in sorted(want.items()))
-    return f"{label}: {names} installed into {rt}"
+    return f"{label}: {names} installed into {rt}{_setup_hint(label)}"
 
 
 def _refresh_bin(runtime: Path, state: dict) -> None:

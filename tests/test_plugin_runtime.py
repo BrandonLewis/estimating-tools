@@ -38,6 +38,12 @@ def test_the_override_wins(home):
     assert pr.state_file() == home / "state.json"
 
 
+def test_the_override_expands_a_tilde(monkeypatch):
+    """Same as setup.paths.home(): `~/x` means the user's home, not a dir named `~`."""
+    monkeypatch.setenv(pr.HOME_ENV, "~/rt-tilde")
+    assert pr.runtime_home() == Path.home() / "rt-tilde"
+
+
 def test_the_default_is_one_string_on_every_platform(monkeypatch):
     """Skill text hardcodes this path, so nothing in the environment may move
     it -- not XDG_DATA_HOME, not LOCALAPPDATA. A variable in the equation is the
@@ -1069,3 +1075,81 @@ def test_shims_and_the_ready_marker_use_their_own_temp_files(home, monkeypatch):
     assert os.access(shim, os.X_OK) or pr.WINDOWS
     assert b"\r" not in shim.read_bytes()
     assert _leftovers(pr.bin_dir()) == [] and _leftovers(rt) == []
+
+
+# ---- the SessionStart hint (#542) -------------------------------------------
+
+HINT = "; no org profile yet — run /estimating-core:setup"
+
+
+def _warm_plugin(tmp_path, label):
+    """A plugin whose runtime is already current, so ensure() takes the warm
+    return without pip."""
+    wheel = "estimating_tools" if label == "estimating-core" else "bimforge"
+    own = _plugin(tmp_path / "plugins", label, {wheel: "0.1.81"})
+    rt = pr.build_runtime(sys.executable, pr.runtime_name(
+        sys.version_info[:2], "0.1.81"), [])
+    pr.write_state({"runtime": rt.name, "wheels_installed": {wheel: "0.1.81"},
+                    "base_extras": {wheel: list(pr.BASE_EXTRAS.get(wheel, ()))}})
+    return own
+
+
+def test_the_setup_hint_appears_only_with_no_profile_and_no_record(
+        home, monkeypatch):
+    monkeypatch.delenv("ESTIMATING_PROFILES", raising=False)
+    home.mkdir(parents=True)
+    # Nothing set up: hinted.
+    assert pr._setup_hint("estimating-core") == HINT
+    # Set but empty counts as unset.
+    monkeypatch.setenv("ESTIMATING_PROFILES", "")
+    assert pr._setup_hint("estimating-core") == HINT
+    # ESTIMATING_PROFILES set: no hint.
+    monkeypatch.setenv("ESTIMATING_PROFILES", str(home / "elsewhere"))
+    assert pr._setup_hint("estimating-core") == ""
+    monkeypatch.delenv("ESTIMATING_PROFILES")
+    # A profile under the runtime home: no hint.
+    (home / "profiles" / "acme").mkdir(parents=True)
+    assert pr._setup_hint("estimating-core") == HINT  # dir without profile.yaml
+    (home / "profiles" / "acme" / "profile.yaml").write_text("name: acme\n")
+    assert pr._setup_hint("estimating-core") == ""
+    (home / "profiles" / "acme" / "profile.yaml").unlink()
+    assert pr._setup_hint("estimating-core") == HINT
+    # A setup record: no hint.
+    (home / "setup.yaml").write_text("steps: {}\n")
+    assert pr._setup_hint("estimating-core") == ""
+
+
+def test_the_setup_hint_never_raises(home, monkeypatch):
+    monkeypatch.delenv("ESTIMATING_PROFILES", raising=False)
+
+    def boom(self):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(Path, "exists", boom)
+    assert pr._setup_hint("estimating-core") == ""
+
+
+def test_the_setup_hint_is_only_on_estimating_cores_line(
+        home, tmp_path, monkeypatch):
+    monkeypatch.delenv("ESTIMATING_PROFILES", raising=False)
+    assert pr._setup_hint("calc-bim") == ""
+    core = _warm_plugin(tmp_path / "c", "estimating-core")
+    assert pr.ensure(str(core), "estimating-core").endswith(HINT)
+    bim = _warm_plugin(tmp_path / "b", "calc-bim")
+    assert HINT not in pr.ensure(str(bim), "calc-bim")
+
+
+def test_the_hinted_line_is_one_line(home, tmp_path, monkeypatch):
+    monkeypatch.delenv("ESTIMATING_PROFILES", raising=False)
+    core = _warm_plugin(tmp_path, "estimating-core")
+    line = pr.ensure(str(core), "estimating-core")
+    assert HINT in line
+    assert "\n" not in line and "\r" not in line
+
+
+def test_no_hint_on_the_error_lines(home, tmp_path, monkeypatch):
+    monkeypatch.delenv("ESTIMATING_PROFILES", raising=False)
+    (tmp_path / "bare").mkdir()
+    line = pr.ensure(str(tmp_path / "bare"), "estimating-core")
+    assert "reinstall" in line
+    assert "setup" not in line

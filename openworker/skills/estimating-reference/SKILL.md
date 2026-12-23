@@ -17,6 +17,16 @@ See also, in this skill's `references/` directory:
   advertise-before-2027-01-01 transition rule, the run-length estimate
   formula, crash-cushion triggers, and the MASH clear-area table.
 
+## Which skill when
+
+- **`setup`** — new here, or no profile yet: one command that onboards you (profile, cost codes, rates, directory, assemblies, historicals, workbook format, first bid).
+- `create-org-profile` — stand up the org's profile (letterhead, folders, argot).
+- `import-cost-codes` / `import-rates` / `import-directory` / `import-assemblies` / `import-historicals` — bring your existing data into BidSheet.ai.
+- `create-assemblies` — build assembly templates with the customer.
+- `intake-project` — start a bid; then `project-briefing`, `quantity-takeoff`, `estimate-project`, `price-estimate`.
+- `capture-quote`, `compare-quotes`, `apply-quotes` — subcontractor/vendor quotes.
+- `report-issue` — report a bug or request a feature.
+
 ## Domain Model
 
 The construction-estimating MCP manages construction bid projects. Key entities:

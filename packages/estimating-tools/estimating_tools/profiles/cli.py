@@ -65,7 +65,8 @@ def main(argv=None) -> int:
         print(f"error: could not write profile to {target}: {exc}", file=sys.stderr)
         return 1
 
-    print(f"wrote profile to {target} — add it to ESTIMATING_PROFILES to activate")
+    print(f"wrote profile to {target} — run est-setup done profile --path {target} "
+          "to make it the active profile")
     return 0
 
 

@@ -152,6 +152,9 @@ see the **Setup** block above.
   code that matches no element in the IFC (reported in step 2) usually means
   the code didn't make it onto the geometry — fix the layer/takeoff map, not
   the schedule.
-- Construction semantics only: elements appear at task start and stay.
-  Demolition, temporary works, and progress/actual-date playback are not
+- Elements a task builds appear at its start and stay. What a DEMOLITION,
+  DISMANTLE or REMOVAL task takes away disappears at that task's start:
+  since bimforge 0.1.143 those elements are the task's inputs
+  (IfcRelAssignsToProcess) rather than its outputs, and the readers take
+  either form. Temporary works and progress/actual-date playback are not
   modelled yet.

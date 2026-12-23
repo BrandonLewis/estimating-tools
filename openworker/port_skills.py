@@ -117,7 +117,7 @@ BIDMANAGER_TOOLS = [
     "list_contacts", "create_contact",
     "list_people", "create_person", "update_person", "add_person_to_organization",
     "list_cost_codes", "create_cost_code", "list_cost_types", "create_cost_type",
-    "create_cost_code_system", "list_cost_code_systems",
+    "create_cost_code_system", "list_cost_code_systems", "clone_cost_code_system",
     "create_activity_code", "find_activity_code_by_code",
     # historical pricing bank (import-historicals / price-estimate lookups)
     "create_historical_record", "bulk_create_historical_records",

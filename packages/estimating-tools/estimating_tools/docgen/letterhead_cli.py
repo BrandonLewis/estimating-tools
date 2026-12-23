@@ -85,9 +85,13 @@ def main(argv=None) -> int:
     else:
         from estimating_tools import profiles
         from estimating_tools.profiles import wires
+        from estimating_tools.profiles.loader import ProfileSelectionError
 
         try:
             template_path, lh_front = wires.to_letterhead(profiles.load())
+        except ProfileSelectionError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
         except ValueError:
             print("error: no template — pass --template <path.docx> or add "
                   "letterhead.template (a .docx file) to the active profile "

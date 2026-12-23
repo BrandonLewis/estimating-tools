@@ -53,7 +53,7 @@ def test_the_write_verbs_refuse_a_pack_nothing_named(verb, tmp_path, capsys):
     assert main(GATED[verb](tmp_path)) == 2
     err = capsys.readouterr().err
     assert f"{verb} would use the bundled 'fieldbook' pack" in err
-    assert "ESTIMATING_PROFILES" in err and "--format" in err
+    assert "/estimating-core:setup" in err and "--format" in err
 
 
 @pytest.mark.parametrize("verb", sorted(GATED))

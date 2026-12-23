@@ -7,12 +7,14 @@ import os
 import warnings
 from collections.abc import Mapping
 from pathlib import Path
+from typing import NamedTuple
 
 import jsonschema
 import yaml
 
 from estimating_tools.profiles.merge import merge
 from estimating_tools.profiles.model import Profile
+from estimating_tools.setup import paths, record
 
 SCHEMA_PATH = Path(__file__).parent / "schema" / "profile.schema.json"
 # (section, field) references that name a file inside the profile directory.
@@ -23,19 +25,74 @@ _ASSET_FIELDS = [("letterhead", "template"), ("letterhead", "logo"),
                  ("brand", "icon_64"), ("brand", "icon_80"), ("brand", "icon_128")]
 
 
-def discover(env: Mapping[str, str] | None = None) -> list[Path]:
-    """Ordered list of existing profile directories from ESTIMATING_PROFILES."""
+class ProfileSelectionError(RuntimeError):
+    """The org profile cannot be chosen safely; never guess between firms."""
+
+
+class Selection(NamedTuple):
+    dirs: list[Path]
+    reason: str
+
+
+_TAIL = "New here? Run /estimating-core:setup."
+
+
+def _default_dirs() -> list[Path]:
+    root = paths.profiles_root()
+    if not root.is_dir():
+        return []
+    return sorted(c for c in root.iterdir() if c.is_dir() and (c / "profile.yaml").is_file())
+
+
+def select(env: Mapping[str, str] | None = None) -> Selection:
+    """Choose the profile directories and say why.
+
+    Order: ESTIMATING_PROFILES (unchanged), the directory recorded by setup, the only
+    profile under the default location, else none. Several candidates raise."""
     env = os.environ if env is None else env
-    dirs: list[Path] = []
-    for part in env.get("ESTIMATING_PROFILES", "").split(os.pathsep):
-        if not part:
-            continue
-        path = Path(part)
-        if path.is_dir():
-            dirs.append(path)
-        else:
-            warnings.warn(f"ESTIMATING_PROFILES entry is not a directory, skipped: {part}")
-    return dirs
+    raw = env.get("ESTIMATING_PROFILES", "")
+    parts = [p for p in raw.split(os.pathsep) if p]
+    if parts:
+        dirs: list[Path] = []
+        for part in parts:
+            path = Path(part)
+            if path.is_dir():
+                dirs.append(path)
+            else:
+                warnings.warn(f"ESTIMATING_PROFILES entry is not a directory, skipped: {part}")
+        return Selection(dirs, "ESTIMATING_PROFILES")
+
+    rec, problem, unreadable = record.read_record_checked()
+    if unreadable:
+        raise ProfileSelectionError(
+            f"The setup record {paths.record_path()} cannot be used ({problem}), so the "
+            f"profile cannot be chosen safely. Fix the file, run "
+            f"`est-setup done profile --path <dir>` (the old file is kept as setup.yaml.bak), "
+            f"or delete the record. {_TAIL}")
+    recorded = record.recorded_profile_dir(rec)
+    if recorded is not None:
+        if not (recorded / "profile.yaml").is_file():
+            raise ProfileSelectionError(
+                f"The profile recorded in {paths.record_path()} is {recorded}, but it is "
+                f"missing or has no profile.yaml. Point at another with "
+                f"`est-setup done profile --path <dir>`, or forget it with "
+                f"`est-setup reset profile`. {_TAIL}")
+        return Selection([recorded], f"recorded in {paths.record_path()}")
+
+    found = _default_dirs()
+    if len(found) == 1:
+        return Selection(found, f"the only profile under {paths.profiles_root()}")
+    if found:
+        names = "; ".join(str(d) for d in found)
+        raise ProfileSelectionError(
+            f"Several profiles are under {paths.profiles_root()} and none is chosen: {names}. "
+            f"`est-setup done profile --path <dir>` picks one. {_TAIL}")
+    return Selection([], "no profile")
+
+
+def discover(env: Mapping[str, str] | None = None) -> list[Path]:
+    """Ordered list of profile directories (see ``select``)."""
+    return select(env).dirs
 
 
 @functools.lru_cache(maxsize=None)

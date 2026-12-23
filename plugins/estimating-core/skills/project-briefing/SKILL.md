@@ -71,7 +71,7 @@ structure's id when `push-takeoff` calls `create_structure`.
    questions), and each structure prompt's sections
    (Scope / Geometry & layout / Materials / Quantities & pay items / Risks /
    Sources — cite plan sheets and spec sections). Leave frontmatter untouched.
-   If an org/agency profile is active (ESTIMATING_PROFILES), honor its argot
+   If an org/agency profile is active (no profile yet → run /estimating-core:setup), honor its argot
    and terminology in the prose.
 6. **Report:** list the structures with their counts and rollup targets, and
    flag (a) any bid item in the frame not covered by any structure (its

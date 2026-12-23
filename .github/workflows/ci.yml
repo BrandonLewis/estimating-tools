@@ -45,9 +45,13 @@ jobs:
         # unfixable floor resolve is not ours to fix
         if: matrix.python-version == '3.13'
         # Audits [all] -- what users install -- before the test-only extra.
+        # Time-boxed ignore: CVE-2026-137940 (pillow ImageMath, every release
+        # through 13.0.0, no fix yet). Pillow comes via bimforge[draw] ->
+        # matplotlib and nothing calls ImageMath. Remove it when pillow ships a
+        # fix, by 2027-01-31 at the latest.
         run: |
           pip install pip-audit
-          pip-audit --skip-editable
+          pip-audit --skip-editable --ignore-vuln CVE-2026-137940
       - name: Install test-only tools
         # pycel (CVE-2024-53924: evaluating an untrusted workbook runs code) is
         # never in [all]; it joins after the audit, only to evaluate test-built workbooks.

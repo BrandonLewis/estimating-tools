@@ -31,7 +31,10 @@ see the **Setup** block above.
      is `GrossFootPrintArea`), volume (`GrossVolume`/`NetVolume`), length
      (`Length`/`Perimeter`), weight (`Weight` on a rebar), or `Count`. Since
      bimforge 0.1.136 these are the names in each class's standard Qto set;
-     `bimforge/bim/contract/qto_moves.json` maps the old ones
+     `bimforge/bim/contract/qto_moves.json` maps the old ones. Since 0.1.144 a pile's or
+     column's `Length` is its declared pay length and its `Width` its plan width, so its
+     L × W is not an area: pay piles by `Length` (LF) or `Count`. `OuterSurfaceArea` sums
+     the face a coating covers (an anti-graffiti or sealer item).
    - `unit`: the pay unit — auto-converted from SI. The recognized unit set
      per measure lives in `docs/ifc-takeoff-contract.md`'s "Pay-unit
      conversion" table, which GOVERNS — an inline copy here already went
