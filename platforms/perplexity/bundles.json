@@ -94,6 +94,7 @@
         "dxf-to-bim",
         "build-structure",
         "author-structure-model",
+        "assemble-site-model",
         "bim-to-takeoff",
         "ifc-to-dxf",
         "draw-control-sheet",

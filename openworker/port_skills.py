@@ -42,6 +42,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SRC_GLOB = "plugins/*/skills/*/SKILL.md"
+AUX_DIRS = ("references", "scripts")
 DEST = REPO_ROOT / "openworker" / "skills"
 
 # The MCP server names this port standardizes on. They must match the keys in
@@ -301,10 +302,11 @@ def ported_skills(body=port_body) -> list[tuple[str, Path, str, dict, list[Path]
             raise ValueError(f"duplicate skill name {name!r}: {seen[name]} and {src}")
         seen[name] = src
         ported, stats = body(raw)
-        # Auxiliary docs under the skill's references/ ride along verbatim --
-        # nothing in them needs porting, but SKILL.md pointers to them must resolve.
-        refs = src.parent / "references"
-        ref_files = sorted(p for p in refs.rglob("*") if p.is_file()) if refs.is_dir() else []
+        # Auxiliary files under the skill's references/ and scripts/ ride along
+        # verbatim -- nothing in them needs porting, but SKILL.md pointers to
+        # them must resolve.
+        ref_files = sorted(p for d in AUX_DIRS for p in (src.parent / d).rglob("*")
+                           if p.is_file() and "__pycache__" not in p.parts)
         out.append((name, src, ported, stats, ref_files))
     return out
 
@@ -396,20 +398,19 @@ def main(argv: list[str] | None = None) -> int:
     stale: list[str] = []
     seen = {name for name, *_ in skills}
     for name, src, ported, stats, ref_files in skills:
-        refs = src.parent / "references"
         out = dest / name / "SKILL.md"
         if args.check:
             if not out.is_file() or out.read_text(encoding="utf-8") != ported:
                 stale.append(name)
             for ref in ref_files:
-                dest_ref = out.parent / "references" / ref.relative_to(refs)
+                dest_ref = out.parent / ref.relative_to(src.parent)
                 if not dest_ref.is_file() or dest_ref.read_bytes() != ref.read_bytes():
-                    stale.append(f"{name}/references/{ref.relative_to(refs).as_posix()}")
+                    stale.append(f"{name}/{ref.relative_to(src.parent).as_posix()}")
             continue
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(ported, encoding="utf-8")
         for ref in ref_files:
-            dest_ref = out.parent / "references" / ref.relative_to(refs)
+            dest_ref = out.parent / ref.relative_to(src.parent)
             dest_ref.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ref, dest_ref)
         print(f"{name:28s} setup={'y' if stats['setup_rewritten'] else '-'} "

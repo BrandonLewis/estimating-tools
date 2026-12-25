@@ -65,7 +65,8 @@ reason, and every quantity is a closed form the gate can check.
    takeoff map. The model is the source of truth; the takeoff is always
    derived, never hand-tallied alongside it.
 4. **Present** — `draw-structure-sheet` for submittable sheets;
-   `show-structure-earth` for a georeferenced sanity look.
+   `show-structure-earth` for a georeferenced sanity look;
+   `assemble-site-model` for one site IFC with alignments and survey points.
 5. **Hand off** — estimate-layer work (pushing takeoffs, pricing) belongs to
    estimating-core (`push-takeoff` writes estimate structures, never
    official bid quantities).
