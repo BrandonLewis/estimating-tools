@@ -224,6 +224,12 @@ export const INSERT_KINDS = Object.freeze([
   { what: "line", label: "New line", sub: "A material, equipment or subcontract line inside this task, at the cursor." },
 ]);
 
+// The note after New task (#541). A new task reaches its item's summary block,
+// and so ITEM TOTAL, only when the edit is read back and the book rebuilt;
+// the card says so, but the note after the insert is what gets read.
+export const NEW_TASK_FILL =
+  "Fill in the blank cells. ITEM TOTAL leaves this task out until you read back and rebuild.";
+
 const INSERT_FOOTER = "Rows are copied from the hidden _templates sheet with Excel's own copy, exactly like a copy-paste, so read-back accepts them. Rows are never inserted below a task's END row, so every subtotal still covers them.";
 const NO_COMMAND = "This workbook's stamp names no spec file, or the spec or workbook name has characters that are not safe to paste into a terminal, or the workbook has not been saved yet. Run read-back by hand.";
 const PASTE_NOTE = "Paste it into a terminal in the workbook's folder. An add-in can't run it for you.";
@@ -327,7 +333,9 @@ export const fieldbook = Object.freeze({
   },
   planInsert(what, ctx) {
     const p = planInsert(what, ctx.kinds, ctx.row, ctx.layout.blocks);
-    return p.ok ? { sheet: ctx.sheet, at: p.at, template: p.tpl } : { refused: p.reason };
+    if (!p.ok) return { refused: p.reason };
+    const out = { sheet: ctx.sheet, at: p.at, template: p.tpl };
+    return what === "task" ? { ...out, fill: NEW_TASK_FILL } : out;
   },
   async scan(x, layout) {
     return x.scanItemSheets(layout.tags, layout.blocks.item);

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { planInsert } from "../core/insert.js";
+import { fieldbook } from "../core/packs/fieldbook.js";
 
 const BLOCKS = { item: "ITEM", head: "TASK", body: ["NOTE", "CREW", "LINE"], end: "END", sub: "SUBTOTAL", code_col: "A" };
 const kinds = ["ITEM", "TASK", "CREW", "LINE", "END", "SUBTOTAL", "RECAP"];
@@ -67,4 +68,20 @@ test("real fieldbook sequence: every row before the first TASK is refused", () =
 
 test("real fieldbook sequence: a trailing row past the sheet is refused", () => {
   assert.equal(planInsert("task", fieldbookKinds, fieldbookKinds.length + 1, FIELDBOOK_BLOCKS).ok, false);
+});
+
+// #541: after New task, the item's summary and ITEM TOTAL leave the task out
+// until read-back and a rebuild. The note after the insert has to say so.
+test("New task's note says ITEM TOTAL leaves the task out until read-back and a rebuild", () => {
+  const layout = { blocks: FIELDBOOK_BLOCKS };
+  const plan = (what, row) => fieldbook.planInsert(what, { sheet: "3 - VALVES", row, kinds: fieldbookKinds, layout });
+  const task = plan("task", 29);
+  assert.equal(task.template, "est.tpl.task");
+  assert.match(task.fill, /^Fill in the blank cells\. /);
+  assert.match(task.fill, /ITEM TOTAL leaves this task out until you read back and rebuild\./);
+  // crew and line rows land inside a block the subtotal already covers: no such note
+  assert.equal(plan("crew", 18).fill, undefined);
+  assert.equal(plan("line", 18).fill, undefined);
+  // a refusal carries no note
+  assert.equal(plan("task", 1).fill, undefined);
 });

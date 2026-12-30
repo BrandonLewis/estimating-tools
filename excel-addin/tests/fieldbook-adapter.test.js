@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { assertAdapter, pick } from "../core/adapter.js";
-import { fieldbook, INSERT_KINDS, KNOWN_LAYOUT_VERSION, layoutText, namesFor, parseLayout, planInsert, readiness, tabsFor }
+import { fieldbook, INSERT_KINDS, KNOWN_LAYOUT_VERSION, NEW_TASK_FILL, layoutText, namesFor, parseLayout, planInsert, readiness, tabsFor }
   from "../core/packs/fieldbook.js";
 
 // The real column-Q kind sequence of the fieldbook example's "2 - 8IN MAIN" sheet.
@@ -146,7 +146,8 @@ test("planInsert parity: every row of the real sheet, every kind, matches the mo
     for (let row = 1; row <= kinds.length + 1; row += 1) {
       const old = planInsert(what, kinds, row, LAYOUT.blocks);
       const got = fieldbook.planInsert(what, { sheet: SHEET, row, kinds, layout: LAYOUT });
-      const want = old.ok ? { sheet: SHEET, at: old.at, template: old.tpl } : { refused: old.reason };
+      const want = !old.ok ? { refused: old.reason }
+        : { sheet: SHEET, at: old.at, template: old.tpl, ...(what === "task" ? { fill: NEW_TASK_FILL } : {}) };
       assert.deepEqual(got, want, `${what} at row ${row}`);
     }
   }
@@ -155,7 +156,7 @@ test("planInsert parity: every row of the real sheet, every kind, matches the mo
 test("planInsert on the real sheet: rows land after the NOTE, a task below the subtotal, END refuses rows", () => {
   const plan = (what, row) => fieldbook.planInsert(what, { sheet: SHEET, row, kinds, layout: LAYOUT });
   assert.deepEqual(plan("crew", 18), { sheet: SHEET, at: 20, template: "est.tpl.crew" });
-  assert.deepEqual(plan("task", 29), { sheet: SHEET, at: 30, template: "est.tpl.task" });
+  assert.deepEqual(plan("task", 29), { sheet: SHEET, at: 30, template: "est.tpl.task", fill: NEW_TASK_FILL });
   assert.match(plan("crew", 29).refused, /END/);
   assert.match(plan("line", 1).refused, /task block/);
 });

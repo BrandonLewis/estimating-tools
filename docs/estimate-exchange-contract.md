@@ -1,7 +1,7 @@
 # The estimate exchange contract
 
-**Contract version:** 1.9
-**Verified against:** BidSheet.ai's server repository (BidManager) at commit `b7443d57b2af180591e5d8e07cc6053d80468858` on `master`, and estimating-tools 0.1.104.
+**Contract version:** 1.10
+**Verified against:** BidSheet.ai's server repository (BidManager) at commit `920c1561ccad9f686f78b77a5b1527e605eead64` on `master`, and estimating-tools 0.1.107.
 
 **Audience:** anyone building a surface that reads an estimate from
 BidSheet.ai, lets an estimator change it, and sends the change back -- a
@@ -128,8 +128,10 @@ what a reader does with it.
   an agreement of their own pay by. Written through `estimate.update` as
   the three field names. An activity or crew whose own hours are null
   follows `shift_hours`.
-- read-only (1.4, outside `v`): `markup_mode`, `markup_lines`,
-  `bond_percentage`; see *Markup and bond* below.
+- read-only (1.4, outside `v`): `markup_mode`. Since 1.10 the
+  `markup_lines` rates are written through `markup_line.update`, each line
+  against its own `v`, and `bond_percentage` through `estimate.update`,
+  outside the estimate's `v`; see *Markup and bond* below.
 - read-only (1.7, outside `v`): `unbalance_net`, the included items'
   `unbalance_amount` summed, a decimal string; it should be `"0.00"`.
 - read-only: `name`, `status`, `project`
@@ -155,12 +157,18 @@ then added, and every item's bid is grossed up for bond.
   otherwise `"percentage"`.
 - `markup_lines`: the grid in order, empty in percentage mode. Each line
   is `{id, name, position, labor_pct, equipment_pct, material_pct,
-  subcontractor_pct, other_pct}`, the percentages as decimal strings (the
-  shape BidSheet.ai's MCP and REST return).
+  subcontractor_pct, other_pct, v}`, the percentages as decimal strings (the
+  shape BidSheet.ai's MCP and REST return, plus the line's `v`, 1.10).
 - `bond_percentage`: a decimal string, `"0.00"` with no bond; 0 up to
   but not including 25.
 
-No op writes the three, and the estimate's `v` does not cover them. In lines
+The estimate's `v` covers none of the three. Before 1.10 no op wrote them;
+since 1.10 (BidSheet.ai #1938, #2030) `markup_line.update` writes a line's
+five percentages against the line's own `v`, and `estimate.update` writes
+`bond_percentage`, outside the estimate's `v` and last-writer-wins like the
+shift fields. `markup_mode` is still read-only, and no op adds, removes or
+renames a line: BidSheet.ai's own markup tools do, and a line they re-create
+gets a new `id`, so an op naming the old one is refused. In lines
 mode `markup_percentage` reads 0 and is not used, and an `estimate.update`
 that sets it to anything other than 0 is refused (one that sends 0, such as
 an echo of the read's `"0.00"`, is accepted). Prices come from them as follows.
@@ -429,6 +437,7 @@ invents an id; new rows use `new:` tokens (part 3).
 | dependency (1.9) | integer `id`, unique within the kind | its own |
 | schedule (1.9) | `(item_id, activity_key)`: `ref` is the item's id and `activity_key` a field | its own, over the pin and the typed duration; a bar with neither has one over nulls |
 | calendar (1.9) | the estimate's `id` | its own |
+| markup line (1.10) | integer `id`, unique within the kind | its own, over its `id`, `name` and five percentages (a line has no `updated_at`) |
 | element quantity | `(element_id, key)` | its own, once it exists; a first write has none |
 | crew member | `(crew_id, id)` | the crew's |
 | bid total | position within `estimate.bid_totals`; ids are reissued on every set | the estimate's |
@@ -493,7 +502,8 @@ writes); they are not fingerprinted.
 <!-- table: ops -->
 | Op | Row kind | `v` | Writable fields | Placement fields | Preconditions and cascade |
 |---|---|---|---|---|---|
-| `estimate.update` | estimate | required | `default_work_rule_id`, `markup_amount`, `markup_percentage`, `schedule_start_date`, `shift_hours`, `shifts_per_week` | none | `ref` is the estimate's id. Neither markup field can be cleared. A `markup_percentage` other than 0 is refused when `markup_mode` is `lines` (1.4). The three shift fields (1.6) are outside the estimate's `v`: `shift_hours` 0.25 to 24 ("shift_hours must be between 0.25 and 24."), `shifts_per_week` 1 to 7 ("shifts_per_week must be 1 to 7."), neither clearable; `default_work_rule_id` a work rule of an owner organisation ("default_work_rule_id N not found in this organization."), `null` to clear. `schedule_start_date` (1.9) is the schedule's anchor, a date or `null`; it is outside the estimate's `v` and last-writer-wins, like the shift fields. |
+| `estimate.update` | estimate | required | `bond_percentage`, `default_work_rule_id`, `markup_amount`, `markup_percentage`, `schedule_start_date`, `shift_hours`, `shifts_per_week` | none | `ref` is the estimate's id. Neither markup field can be cleared. A `markup_percentage` other than 0 is refused when `markup_mode` is `lines` (1.4). The three shift fields (1.6) are outside the estimate's `v`: `shift_hours` 0.25 to 24 ("shift_hours must be between 0.25 and 24."), `shifts_per_week` 1 to 7 ("shifts_per_week must be 1 to 7."), neither clearable; `default_work_rule_id` a work rule of an owner organisation ("default_work_rule_id N not found in this organization."), `null` to clear. `schedule_start_date` (1.9) is the schedule's anchor, a date or `null`; it is outside the estimate's `v` and last-writer-wins, like the shift fields. `bond_percentage` (1.10) is at least 0 and under 25 ("Bond must be at least 0% and under 25%."), not clearable, and outside the estimate's `v` and last-writer-wins, like the shift fields; the set's one reprice prices it. |
+| `markup_line.update` | markup_line | required | `equipment_pct`, `labor_pct`, `material_pct`, `other_pct`, `subcontractor_pct` | none | Writes a markup line's percentages (1.10). `ref` is the line's `id` and `v` the line's own. Each is 0 to 100 ("A markup line's percentages must be between 0 and 100."), kept to cents, and none can be cleared ("labor_pct can't be cleared."). `name` is not writable. A line not on the estimate (one re-created by BidSheet.ai's markup tools has a new `id`) is refused at the dry run ("markup line N is not on this estimate"). The set's one reprice prices it, so the plan's `totals` show the bid before and after. |
 | `item.update` | item | required | `bid_unit_price_override`, `estimated_unit_price`, `quantity_override`, `scope`, `scope_note`, `section_id`, `unbalance_amount` | none | `null` clears `bid_unit_price_override`; `null` on `quantity_override` also clears `quantity_source` and `quantity_ref`; `estimated_unit_price` cannot be cleared. `scope` is `included` or `excluded`. `section_id` is a section's id, a `new:` section, or `null`. `unbalance_amount` (1.7) is a finite amount under 10^13, rounded half up to cents; `0` clears it and `null` is refused. It is outside `v` (part 2, `items`). |
 | `section.upsert` | section | on an update | `display_order`, `name`, `schedule_id` | none | No `ref`, or a `new:` token, creates; an id with its `v` renames or reorders. `schedule_id` is create-only. A section the set does not name is left alone. |
 | `section.delete` | section | required | none | none | Its items are left unsectioned, not deleted. |
@@ -813,10 +823,11 @@ The goldens are checked in beside this document:
 `section.delete`, `section.upsert`, `step.move`, `package.update`,
 `package_member.add`, `package_member.move`, `package_member.remove`,
 `schedule.set`, `dependency.create`, `dependency.update`,
-`dependency.delete`, `calendar.set` -- HeavyBook's reader emits none of the
-first eight, nor the package ops (1.8) or the schedule ops (1.9): its book
-does not bind sections, bid totals, an element's own fields, links,
-spreads, packages or the schedule. It sends `step.move` for a step cut
+`dependency.delete`, `calendar.set`, `markup_line.update` -- HeavyBook's
+reader emits none of the first eight, nor the package ops (1.8), the schedule
+ops (1.9) or `markup_line.update` (1.10): its book does not bind sections,
+bid totals, an element's own fields, links, spreads, packages, the schedule
+or the markup grid. It sends `step.move` for a step cut
 to another activity (#495), but the golden read model has one stepped
 activity, so no scenario can cut a step to another.
 
@@ -827,6 +838,12 @@ predates 1.9 and has no schedule section to edit.
 
 No scenario writes `item.update`'s `unbalance_amount` (1.7): HeavyBook shows
 an item's unbalance read-only, so it never sends one.
+
+Nor does one write `markup_line.update` or `estimate.update`'s
+`bond_percentage` (1.10): HeavyBook prices with the markup grid and the bond
+but shows both read-only, and the golden read model is in percentage mode
+with no markup lines, so no scenario could name one. Their surface is
+BidSheet.ai's own fieldbook view (#1938), which sends both.
 
 - **A surface conforms by plan equivalence.** Given the golden read model
   and a scenario's edits, BidSheet.ai's dry run of the surface's change set

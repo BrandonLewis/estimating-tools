@@ -142,6 +142,21 @@ def load_one(directory: Path) -> dict:
     return _resolve_assets(validated, Path(directory))
 
 
+def _server_cache(directory: Path) -> dict:
+    """The cached BidSheet.ai org profile beside ``profile.yaml`` (roadmap 2.2),
+    validated like a profile, when it was fetched for the organization recorded
+    in setup.yaml; otherwise nothing. A cache for any other organization, or
+    with no id, is never merged."""
+    from estimating_tools.setup import online
+    rec, _, unreadable = record.read_record_checked()
+    if unreadable:
+        return {}
+    cache = online.read_cache(directory, rec.get("organization_id"))
+    if not cache:
+        return {}
+    return _validate_fields(dict(cache["profile"]), _schema())
+
+
 def load(dirs: list[Path] | None = None) -> Profile:
     """Discover (or use given dirs), load each, cascade-merge, return a Profile.
 
@@ -150,5 +165,10 @@ def load(dirs: list[Path] | None = None) -> Profile:
     """
     if dirs is None:
         dirs = discover()
-    layers = [load_one(d) for d in dirs]
+    layers: list[dict] = []
+    for d in dirs:
+        cache = _server_cache(d)
+        if cache:
+            layers.append(cache)  # under profile.yaml: a local value is a deliberate pin
+        layers.append(load_one(d))
     return Profile(data=merge(layers), sources=tuple(str(d) for d in dirs))

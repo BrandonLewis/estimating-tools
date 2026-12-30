@@ -60,7 +60,7 @@ silently dropped.
 
    | Quantity name | Dimension | SI base after scaling |
    |---|---|---|
-   | `GrossArea`, `NetArea` | area | m² |
+   | `GrossArea`, `NetArea`, `OuterSurfaceArea` | area | m² |
    | `GrossVolume`, `NetVolume` | volume | m³ |
    | `Length`, `Perimeter`, `Width`, `Height` | length | m |
    | `Count` | count | each |

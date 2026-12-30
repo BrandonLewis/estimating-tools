@@ -139,7 +139,8 @@ def test_status_json_shape(capsys):
     (paths.home() / "bin" / "est-estimate").write_text("", encoding="utf-8")
     (paths.home() / "state.json").write_text('{"version": "0.1.99"}', encoding="utf-8")
     data = _status_json(capsys)
-    assert set(data) == {"rows", "detected", "record_problem"}
+    assert set(data) == {"rows", "detected", "record_problem", "organization", "from_online",
+                         "server_profile", "pinned"}
     assert data["record_problem"] is None
     assert set(data["detected"]) == {
         "shims", "runtime_version", "profile_dir", "profile_reason", "profile_error",

@@ -1,5 +1,5 @@
 {
- "bidmanager_commit": "b7443d57b2af180591e5d8e07cc6053d80468858",
+ "bidmanager_commit": "920c1561ccad9f686f78b77a5b1527e605eead64",
  "fingerprints": {
   "activity": "activity_v",
   "calendar": "calendar_v",
@@ -8,6 +8,7 @@
   "element": "element_v",
   "estimate": "estimate_v",
   "item": "item_v",
+  "markup_line": "markup_line_v",
   "package": "package_v",
   "package_member": "member_v",
   "quantity": "quantity_v",
@@ -122,6 +123,11 @@
   "item.update": {
    "creates": false,
    "kind": "item",
+   "needs_v": true
+  },
+  "markup_line.update": {
+   "creates": false,
+   "kind": "markup_line",
    "needs_v": true
   },
   "package.update": {
@@ -383,6 +389,7 @@
    "structure_id"
   ],
   "estimate.update": [
+   "bond_percentage",
    "default_work_rule_id",
    "markup_amount",
    "markup_percentage",
@@ -398,6 +405,13 @@
    "scope_note",
    "section_id",
    "unbalance_amount"
+  ],
+  "markup_line.update": [
+   "equipment_pct",
+   "labor_pct",
+   "material_pct",
+   "other_pct",
+   "subcontractor_pct"
   ],
   "package.update": [
    "assigned_to_id",

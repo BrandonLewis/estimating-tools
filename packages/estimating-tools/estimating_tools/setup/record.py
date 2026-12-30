@@ -135,6 +135,26 @@ def reset(step: str) -> dict:
     return rec
 
 
+def set_organization(org_id: int, name: str | None, *, allow_platform: bool = False) -> dict:
+    """Record the BidSheet.ai organization setup works for. The caller has
+    checked it against the user's own memberships (``online.choose``).
+    ``allow_platform`` records that the platform organization was chosen on
+    purpose; choosing any other organization clears it."""
+    backup_unreadable()
+    rec, _ = read_record()
+    rec["organization_id"] = int(org_id)
+    if allow_platform:
+        rec["organization_allow_platform"] = True
+    else:
+        rec.pop("organization_allow_platform", None)
+    if name:
+        rec["organization_name"] = str(name)
+    else:
+        rec.pop("organization_name", None)
+    write_record(rec)
+    return rec
+
+
 def recorded_profile_dir(record: dict) -> Path | None:
     value = record.get("profile_dir")
     return Path(str(value)).expanduser() if value else None
