@@ -93,7 +93,7 @@ def test_generate_refuses_object_markup_on_a_pack_that_does_not_opt_in(legacy):
 
     spec = legacy_example()
     spec["markup"] = copy.deepcopy(_OBJECT_MARKUP)
-    with pytest.raises(R.RecipeError, match="markup by cost type needs a pack that opts in"):
+    with pytest.raises(R.RecipeError, match="does not opt in to it"):
         generate(spec, pack=legacy)
 
 

@@ -33,8 +33,10 @@ see the **Setup** block above.
      bimforge 0.1.136 these are the names in each class's standard Qto set;
      `bimforge/bim/contract/qto_moves.json` maps the old ones. Since 0.1.144 a pile's or
      column's `Length` is its declared pay length and its `Width` its plan width, so its
-     L × W is not an area: pay piles by `Length` (LF) or `Count`. `OuterSurfaceArea` sums
-     the face a coating covers (an anti-graffiti or sealer item).
+     L × W is not an area: pay piles by `Length` (LF) or `Count`. Since 0.1.145 its
+     `Height` is the other plan side, so count × L × W × H is its volume again.
+     `OuterSurfaceArea` sums the face a coating covers (an anti-graffiti or sealer item),
+     in SF or SY.
    - `unit`: the pay unit — auto-converted from SI. The recognized unit set
      per measure lives in `docs/ifc-takeoff-contract.md`'s "Pay-unit
      conversion" table, which GOVERNS — an inline copy here already went

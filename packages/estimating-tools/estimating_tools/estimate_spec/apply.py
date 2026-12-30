@@ -186,8 +186,10 @@ _DROPDOWN_UNITS = ("CY", "CUYD", "CF", "CUFT", "SF", "SQFT", "SY", "SQYD", "LF",
 _WEIGHT_MEASURES = ("GrossWeight", "NetWeight", "Weight")
 #: An element's area measure. bimforge 0.1.136 writes a wall's as
 #: ``GrossFootPrintArea`` (IFC4: ``GrossFootprintArea``) where 0.1.135 wrote
-#: ``GrossArea``.
-_AREA_MEASURES = ("GrossArea", "NetArea", "GrossFootPrintArea", "GrossFootprintArea")
+#: ``GrossArea``. 0.1.144 adds ``OuterSurfaceArea``, a member's faces (a
+#: coating, a sealer).
+_AREA_MEASURES = ("GrossArea", "NetArea", "GrossFootPrintArea", "GrossFootprintArea",
+                  "OuterSurfaceArea")
 #: (element measure, canonical pay unit) -> SI value to the pay unit.
 _SI_TO_PAY = {
     ("GrossVolume", "CY"): lambda v: v / _M_PER_FT ** 3 / 27,

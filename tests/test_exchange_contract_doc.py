@@ -81,7 +81,7 @@ def _version(text: str) -> tuple:
 
 def test_the_server_tables_hold_the_catalogue_the_document_describes():
     t = _tables()
-    assert len(t["ops"]) == 36
+    assert len(t["ops"]) == 37
     assert t["max_ops"] == 5000
     assert re.fullmatch(r"[0-9a-f]{40}", t["bidmanager_commit"])
 
@@ -130,7 +130,8 @@ def test_the_transport_table_names_the_client_s_endpoints_and_the_mcp_tools():
 
 
 #: Part 2's names for kinds whose fingerprint function is named otherwise.
-FINGERPRINT_KIND = {"element quantity": "quantity", "package member": "package_member"}
+FINGERPRINT_KIND = {"element quantity": "quantity", "package member": "package_member",
+                    "markup line": "markup_line"}
 
 
 def test_the_identity_table_matches_the_fingerprint_functions_by_kind():

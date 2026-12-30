@@ -8,7 +8,9 @@ description: Show a project's construction staging — embed a schedule into the
 Turn a project's schedule and its georeferenced IFC into an animated staging
 view: the schedule is embedded into the IFC as a native `IfcWorkSchedule`
 (readable by Bonsai and Synchro too), and Google Earth's time slider plays
-each element appearing on its task's start date. The task→element join is the
+it: what a task builds (its outputs) appears at the task's start and stays, and
+what a task takes away (its inputs) is there until the task starts, then gone.
+The task→element join is the
 same classification-code spine the takeoff uses (see the estimating-tools
 `docs/ifc-takeoff-contract.md`).
 
@@ -95,8 +97,9 @@ see the **Setup** block above.
    ```bash
    ~/.estimating/bin/est-bim kml --schedule model.4d.ifc --out staging.kml
    ```
-   Each scheduled element gets a `<TimeSpan>` beginning at its task's start
-   date (open-ended — elements appear and persist). For a **detailed model**
+   Each scheduled element gets a `<TimeSpan>`. A task's output begins at its
+   start date and stays (open-ended); a task's input ends at its start date,
+   so it disappears as the task begins. For a **detailed model**
    (a full bridge is millions of triangles — the per-element KML can be
    gigabytes and Google Earth won't open it), add `--massing`: each element
    is drawn as its bounding-box block, a few MB, the right level of detail
@@ -153,8 +156,23 @@ see the **Setup** block above.
   the code didn't make it onto the geometry — fix the layer/takeoff map, not
   the schedule.
 - Elements a task builds appear at its start and stay. What a DEMOLITION,
-  DISMANTLE or REMOVAL task takes away disappears at that task's start:
-  since bimforge 0.1.143 those elements are the task's inputs
-  (IfcRelAssignsToProcess) rather than its outputs, and the readers take
-  either form. Temporary works and progress/actual-date playback are not
+  DISMANTLE, REMOVAL or (since bimforge 0.1.145) DISPOSAL task takes away
+  disappears at that task's start: since 0.1.143 those elements are the
+  task's inputs (IfcRelAssignsToProcess) rather than its outputs, and the
+  readers take either form. Since 0.1.145 an input of any task that also
+  has outputs disappears at its start, whatever the task's type. A
+  structure excavation's grades link to its dig and backfill tasks, so the
+  pit's bottom shows while the pit is open; put digs on CONSTRUCTION tasks,
+  not REMOVAL. Temporary works and progress/actual-date playback are not
   modelled yet.
+- **Read both links when you inspect a 4D model.** A task's outputs are
+  `IfcRelAssignsToProduct` (what it builds); its inputs are
+  `IfcRelAssignsToProcess` with the element as the related object (what it
+  takes away). An `IfcEarthworksCut` or `IfcEarthworksFill` is always an
+  output. A dig is a CONSTRUCTION task: its outputs are the cut and its
+  EXCAVATIONGRADE, and its input is the EXCAVATEDMATERIAL. The backfill task
+  outputs the fill and its BACKFILLGRADE, and takes the EXCAVATIONGRADE as its
+  input. Every bimforge 4D reader (`kml --schedule`, the dashboard, the GIS
+  export) reads an input as taken away under any task that also has outputs,
+  as Bonsai does. A tool that reads only `IfcRelAssignsToProduct` sees
+  nothing ever removed.

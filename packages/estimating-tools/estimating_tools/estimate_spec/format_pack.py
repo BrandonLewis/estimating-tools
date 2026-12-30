@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import copy
 import json
-from dataclasses import dataclass, field as dataclass_field
+from dataclasses import dataclass, field as dataclass_field, replace as dataclass_replace
 from functools import lru_cache
 from pathlib import Path
 
@@ -222,6 +222,10 @@ class FormatPack:
     #: `(name, version)` pairs from this pack down to the root, parallel to
     #: `lineage`.
     chain: tuple = ()
+    #: Where `resolve_pack` found this pack, for messages: "the --format flag",
+    #: "the org profile's estimating.format in <dir>" or "the bundled default".
+    #: None for a pack loaded directly.
+    source: str | None = None
 
     @property
     def stamp(self) -> str:
@@ -690,15 +694,21 @@ def resolve_pack(cli_path=None, profile=None) -> FormatPack:
     `--format` also takes a base pack's bare name (`--format fieldbook`, a key
     of `DERIVABLE`) when no such path exists: the bundled directory is not
     somewhere an estimator can be expected to know."""
+    # A copy carries the source: the loaders are cached, so the shared pack
+    # object is never changed.
     if cli_path:
         if not Path(cli_path).exists() and str(cli_path) in DERIVABLE:
-            return load_pack(DERIVABLE[str(cli_path)])
-        return load_pack(cli_path)
+            pack = load_pack(DERIVABLE[str(cli_path)])
+        else:
+            pack = load_pack(cli_path)
+        return dataclass_replace(pack, source="the --format flag")
     if profile is not None:
         named = profile.section("estimating").get("format")
         if named:
-            return load_pack(named)
-    return bundled_pack()
+            where = ", ".join(getattr(profile, "sources", ()) or ())
+            source = "the org profile's estimating.format" + (f" in {where}" if where else "")
+            return dataclass_replace(load_pack(named), source=source)
+    return dataclass_replace(bundled_pack(), source="the bundled default")
 
 
 def profile_for_pack(field="format"):

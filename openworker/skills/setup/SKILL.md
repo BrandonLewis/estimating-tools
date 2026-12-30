@@ -18,8 +18,52 @@ Steps, in order: `profile`, `cost_codes`, `rates`, `directory`, `assemblies`, `h
 `est-setup done|skip|defer <step> [--note "..."]`; `reset <step>` clears one
 (use it for "redo"); `where` prints the runtime home, the record's path, the active profile and why it was chosen — run it when status shows a profile mismatch or an ambiguity. Exit codes: 0 ok, 1 refused, 2 unknown step.
 
-This skill **never writes to BidSheet.ai itself**. The BidSheet.ai steps run only through the
-delegated import skills, which have their own consent gates.
+The BidSheet.ai steps run through the delegated import skills, which have their own consent
+gates. This skill itself writes only two things on BidSheet.ai: **your own setup record** and,
+when you ask, **your organization's profile**. Both follow *Your organization online* below.
+
+## Your organization online
+
+BidSheet.ai keeps a setup record per (organization, user) and one estimating profile per
+organization. `est-setup` decides what may be sent; you only carry out its answer.
+**Never act for an organization the user does not belong to:**
+
+- **The organization id comes only from `mcp__bidmanager__list_my_organizations`.** Save its answer to a file
+  (e.g. `<tmp>/orgs.json`) and run `est-setup org --memberships <tmp>/orgs.json`. With several
+  memberships it refuses and names them: ask the user which, then pass `--id <organization_id>`
+  from that list. Never type, guess or reuse an id from anywhere else (a URL, a project, an
+  earlier session, another tool's output).
+- **Not the platform organization.** BidSheet.ai's own organization (`is_platform: true`) is not a
+  firm, and `est-setup` refuses it. Never offer it as a choice, and never pass `--allow-platform`
+  unless the user asks, by name, to set up the platform organization itself.
+- **Before every write** (`mcp__bidmanager__update_setup_record`, `mcp__bidmanager__reset_setup_step`, `mcp__bidmanager__update_organization_profile`)
+  call `mcp__bidmanager__list_my_organizations` again, save it, and run the matching `est-setup` verb with
+  `--memberships`. If it exits 1, **send nothing**, tell the user its message, and stop that step.
+  Never retry with another organization; choosing again is the user's call (`est-setup org --id`).
+- Use the `organization_id` that `est-setup` prints in its answer, and nothing else. **Never pass
+  `user_id`** to any of these tools: reads and writes are always the user's own record.
+
+**The setup record.** In the status step, when the MCP is connected and an organization is
+recorded, call `mcp__bidmanager__get_setup_record(organization_id=<id>)` (no `user_id`), save it, and run
+`est-setup sync --memberships <orgs> --online <record>`. It takes the online steps that are newer
+(marked as from online) and prints `push`: send each entry as one `mcp__bidmanager__update_setup_record` call,
+with exactly those arguments. After any `est-setup done|skip|defer` later in the interview, run
+`sync` again and send its `push`. After `est-setup reset <step>`, run
+`est-setup check-org --memberships <orgs>` and, if it exits 0, call `mcp__bidmanager__reset_setup_step` for that step.
+
+**The org profile.** Call `mcp__bidmanager__get_organization_profile(organization_id=<id>)` in the status step,
+save it, and run `est-setup cache-profile --memberships <orgs> --row <profile>`. That caches it beside
+the active profile as `server.yaml`, for this organization only; a value in `profile.yaml`
+pins over it, and `status` lists those pins.
+To change the profile ("change our house rules"): fetch it again right before writing, run
+`est-setup profile-payload --memberships <orgs> --row <profile> --fields <the fields the user changed>`,
+show the user what will change, and send `arguments` to `mcp__bidmanager__update_organization_profile` only on
+their yes. If `based_on_revision` is behind the revision you showed them, show what changed and
+ask again. Its `notes` name values that stay local (a waste factor of 100% or more).
+If the profile is still revision 0 and `profile.yaml` has conventions, offer once to upload
+them, **naming the organization** ("upload these house rules to BidSheet.ai for Acme Paving?"),
+and only on yes pass `--seed-org <id>`. A refused write (role, or lapsed access): tell the user
+in BidSheet.ai's words, record the step `skip` with that note, and leave the cache as it is.
 
 ## 0. Status
 
@@ -33,6 +77,8 @@ Then, read-only, count what BidSheet.ai already holds with the list tools: `mcp_
 `mcp__bidmanager__list_cost_code_systems`, `mcp__bidmanager__list_labor_rates`, `mcp__bidmanager__list_equipment_rates`, `mcp__bidmanager__list_material_costs`,
 `mcp__bidmanager__list_assemblies` (template assemblies: `context='template'`, `context_id=<org id>`, as `create-assemblies` lists them), `mcp__bidmanager__list_estimates` (and the directory via `mcp__bidmanager__list_organizations`/`mcp__bidmanager__list_people`).
 If the MCP is not connected, show local state only and say the counts are unavailable.
+If it is, and `status` shows no organization recorded, record it first (*Your organization
+online*); then sync the setup record and cache the org profile.
 
 Show **one table**: step, state, what was found. Name the next undone step and ask where to start.
 Steps already `done` are reported, not re-asked.
@@ -41,9 +87,13 @@ Steps already `done` are reported, not re-asked.
 
 Ask: **local** (Claude Code / Cowork with the est tools) or **browser-only**?
 - Local: continue with every step below.
-- Browser-only: say plainly that **nothing is recorded yet** (there is no local record to write),
-  and run only the BidSheet.ai steps (cost codes, rates, directory, assemblies, historicals) via
-  their skills. Do not call `est-setup done|skip|defer`.
+- Browser-only (no `est-setup`): the online record is the only record. Choose the
+  organization from `mcp__bidmanager__list_my_organizations` yourself under the same rules (one active
+  membership, or the user picks; never another id), resume from
+  `mcp__bidmanager__get_setup_record(organization_id=<id>)`, and record each step with
+  `mcp__bidmanager__update_setup_record(organization_id=<id>, step=..., state=..., surface="online")`, never with
+  `user_id`. Run only the BidSheet.ai steps (cost codes, rates, directory, assemblies,
+  historicals) via their skills.
 
 ## 2. Org profile  (`profile`)
 

@@ -132,9 +132,11 @@ bare-earth). Judgment rules, hard-won on a live bridge bid:
   entry is `{source: landxml, path, surface, role, name}` for a labelled
   LandXML 1.2 TIN (run `~/.estimating/bin/est-bim landxml-surfaces FILE` to list a file's
   surfaces and name one), or `{source: earthwork}` for an EXCAVATIONGRADE and
-  BACKFILLGRADE read off each structure excavation and backfill. Like the
-  terrain, they are reference geometry with no pay code, and takeoff skips
-  them. A LandXML file in another EPSG code is refused. A different vertical
+  BACKFILLGRADE read off each structure excavation and backfill. Since
+  0.1.145, `{source: earthwork, roles: [..., material]}` also adds an
+  EXCAVATEDMATERIAL for each structure excavation: the ground the dig takes
+  away. Like the terrain, all of these are reference geometry with no pay
+  code, and takeoff skips them. A LandXML file in another EPSG code is refused. A different vertical
   datum is warned and kept with no shift, so check it.
 - **Ground surfaces are triangles** (an IfcTriangulatedFaceSet of exactly
   the points given). `~/.estimating/bin/est-bim build --ifczip` writes the model zipped.
@@ -160,6 +162,12 @@ bare-earth). Judgment rules, hard-won on a live bridge bid:
   `bridge-standard` is the worked case. Straight/kinked runs still belong
   to `SectionPrism`/`BatteredWall`; a swept run REFUSES a plan kink,
   because a road or bridge turns on a curve, not an angle point.
+- **Box-culvert tables (bimforge 0.1.145).** `box-culvert` places every bar
+  the D80/D81 typical sections draw, one IfcReinforcingBar per bar, so every
+  table row needs `B_ft` and `i`, and a double box's also needs `f`, `h` and
+  `Bm_ft`. A row without them is refused. The shipped
+  `caltrans/2025/d80-box-culvert` pack carries them; a project `tables_file`
+  written for an earlier bimforge needs the columns added.
 - Deterministic outputs: an unchanged spec rebuilds byte-identical files
   (stable GUIDs from `project.guid_ns`) — commit-friendly.
 - `demo-box` is the neutral try-it family:

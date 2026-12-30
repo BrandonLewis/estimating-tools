@@ -105,6 +105,15 @@ def test_a_wall_footprint_area_converts_to_its_pay_unit(fieldbook, measure, unit
     assert line["model_qty"] == pytest.approx(qty)
 
 
+@pytest.mark.parametrize("unit, qty", [("SF", 270.0), ("SY", 30.0)])
+def test_a_coating_face_area_converts_to_its_pay_unit(fieldbook, unit, qty):
+    # bimforge 0.1.144 pays a coating or a sealer by OuterSurfaceArea
+    el = {"name": "Pile coating", "section_type": "other", "count": 1, "length_ft": 22.25,
+          "width_ft": 1.77, "measure": "OuterSurfaceArea", "value_si": 270 * FT ** 2}
+    line, _ = element_to_line(el, fieldbook, unit)
+    assert line["model_qty"] == pytest.approx(qty)
+
+
 def test_a_linear_line_without_a_length_says_what_is_missing(fieldbook):
     el = {"name": "Rail", "section_type": "other", "count": 1, "length_ft": None,
           "measure": "Length", "value_si": None}

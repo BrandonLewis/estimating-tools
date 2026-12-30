@@ -768,9 +768,11 @@ class EstimateBuilder:
         markup_by_type = (self.pack.vocabulary or {}).get("markup_by_type")
         markup = config.get("markup")
         if isinstance(markup, dict) and markup_by_type not in (True, "required"):
+            came = f" (from {self.pack.source})" if getattr(self.pack, "source", None) else ""
             raise R.RecipeError(
-                "markup by cost type needs a pack that opts in (vocabulary "
-                "markup_by_type: true) and lays out its own markup sheet")
+                f"the spec's markup is by cost type, but pack {self.pack.name!r}{came} does "
+                "not opt in to it (vocabulary markup_by_type: true) and lay out its own markup "
+                "sheet. To build with another pack, add `--format <pack directory>`")
         if markup_by_type == "required" and not isinstance(markup, dict):
             raise R.RecipeError(
                 f"pack {self.pack.name!r} requires markup by cost type "
