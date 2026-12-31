@@ -168,6 +168,41 @@ map identically (`normalize_map`). estimate5d additionally requires an
 explicit `measure` per priced entry — the natural-preference fallback is a
 takeoff-only convenience.
 
+## Where the rest of a model's data goes
+
+The takeoff reads only what this contract names: the class, the classification
+and the quantity sets. Everything else an estimator records still has one slot
+in IFC. Data written anywhere else reaches no reader: no takeoff, no viewer's
+schedule, no BidSheet.ai. The full table, with the `bimforge.author` field for
+each slot, is in the calc-bim plugin at
+`skills/build-structure/references/ifc-data-placement.md`. In short:
+
+- **A number goes in a quantity set or the geometry** (BIMForge roadmap C.17). A
+  property that holds a quantity means the model is missing an element, a
+  material, or a quantity on the element. No unit goes in a name: `VolumeCY` is a
+  quantity written as text.
+- **The pay item is the classification reference**, never a `BidItem` or
+  `PayItemCode` property. The pay unit and the item number live in the takeoff
+  map, keyed by the code.
+- **What it is** is the class, its `PredefinedType` and an element type.
+  `IfcBuildingElementProxy` is the last resort, and then it needs an
+  `ObjectType`.
+- **Material and strength** go in an `IfcMaterial`, and in
+  `Pset_ConcreteElementGeneral.StrengthClass` or the material's own set.
+  **Status** goes in `Pset_<Class>Common.Status`, and a **standard plan** in
+  `Pset_<Class>Common.Reference`.
+- **Station** is the placement on the `IfcAlignment`, and **stage** is an
+  `IfcTask`. Neither is a property.
+- **`Name` and `Description` are for people.** No reader parses a quantity, a
+  station, a bid item or a strength out of them.
+- **`Pset_` and `Qto_` are reserved** for buildingSMART's templates, and are used
+  only with the template's own property names. A project set takes the project's
+  or the firm's own prefix, and its numeric properties are typed measures.
+
+BIMForge plans checks for these misplacements, planned as warnings: roadmap
+C.17 (BIMForge #211) and BIMForge #227. Until they ship, `est-bim validate`
+does not report them.
+
 ## Minimal conforming IFC checklist
 
 - [ ] IFC4X3 (the target) or IFC4 (the fallback); IFC2X3 is refused by
@@ -182,6 +217,9 @@ takeoff-only convenience.
       quantity names above, in SI
 - [ ] Product classes chosen so `section_type` derives correctly
       (walls named `*wing*` for wing walls)
+- [ ] No quantity, pay code, pay unit or station written as a property or in
+      `Name` or `Description`, and no custom set named `Pset_*` or `Qto_*`
+      (see "Where the rest of a model's data goes")
 
 Then: `est-bim takeoff --ifc model.ifc --map takeoff_map.yaml --out takeoff.json`
 and hand the JSON to the estimating-core `push-takeoff` flow.

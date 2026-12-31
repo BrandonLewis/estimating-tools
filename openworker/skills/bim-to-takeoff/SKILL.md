@@ -123,7 +123,7 @@ black = model value or formula):
 
 | # | Column | What it is |
 |---|--------|------------|
-| A–I | Structure, Element, Description, IFC class, Facility part, Cost code, Item #, Bid item, Pay unit | identity — structure (the IFC's building/facility name, else the file stem), the element's name and `Description`, its spatial container, the pay code (`(reference)` when unclassified), the map's item number and unit, the bid item's description |
+| A–I | Structure, Element, Description, IFC class, Facility part, Cost code, Item #, Bid item, Pay unit | identity — structure (the IFC's building/facility name, else the file stem), the element's name and `Description` (shown for the reviewer, never read as a quantity), its spatial container, the pay code (`(reference)` when unclassified), the map's item number and unit, the bid item's description |
 | J | **Qty** | `Count` from Qto (input, blue) |
 | K | **#_surfaces** | number of distinct planar faces of the element's tessellation |
 | L–N | **L (ft), W (ft), H (ft)** | `Length` / `Width` / `Height` from Qto, in US survey feet (inputs, blue) |
@@ -176,7 +176,13 @@ pays nothing and is reported on stderr as a review note.
 - Section types derive from the IFC class (`IfcSlab`→decks,
   `IfcWall`→walls, name containing `wing`→wing_wall, `IfcFooting`→footing,
   `IfcPile`→pile); unclassified elements are counted and warned, never
-  silently dropped.
+  silently dropped. The `wing` name match is the reader's only wing-wall
+  signal today. It breaks when a script rewords the name (#587).
+- Nothing else is read. A quantity, pay code or pay unit written as a property,
+  or in `Name` or `Description`, never reaches the takeoff. When a model from
+  elsewhere carries its data that way, move it to the slots in
+  `../build-structure/references/ifc-data-placement.md` before taking off, or
+  report the gap. Do not parse the text.
 
 ## Notes
 - One row out per cost code — or per `measures:` entry when a code pays

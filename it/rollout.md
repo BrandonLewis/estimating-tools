@@ -33,13 +33,35 @@ both servers — BidManager #604, conformed.ai #204):
 2. Mint a short-lived bearer token: `TOKEN=$(m2m-token --server bidmanager)` — or
    `m2m-token --server bidmanager --header` to emit the full `Authorization: Bearer
    <token>` line. The helper reads the secrets from the environment only, requests
-   `scope=mcp` over TLS, and prints nothing else.
+   `scope=mcp` over TLS, and prints nothing else. It sends the credentials only to
+   `www.bidsheet.ai` and `conformed.ai`, and never follows a redirect. A token URL on any
+   other host (a `BIDMANAGER_TOKEN_URL` override, or an edited manifest) is refused by name
+   unless you opt it in on the command line: `--allow-token-host <host>`, e.g. for staging.
+   There is deliberately no environment-variable opt-in, so a CI job names the host in its
+   committed workflow.
 3. Inject `Authorization: Bearer $TOKEN` for that server via your env/managed override
    (the same mechanism used for any header) — **never commit the token**.
 
-Tokens are short-lived: mint per run and re-run `m2m-token` when one expires. Enable your
-runner's secret-masking on the token output. The credentials and token never touch a
-committed file.
+Tokens are short-lived: mint per run and re-run `m2m-token` when one expires. The
+credentials and token never touch a committed file.
+
+**What a CI client can do.** A `client_credentials` token acts as the client's **bound
+user**: it can do whatever that user can, in every organization the user belongs to, with
+the user's role. So:
+
+- **Bind each CI client to a dedicated, non-staff user who belongs only to a test
+  organization.** Never bind a person's own account, a staff account, or one in a
+  customer's organization.
+- **To cut CI off, deactivate that user.** That stops its tokens on the next request.
+- **Mask the token as soon as it is minted.** GitHub Actions doesn't mask a value created
+  during a job:
+
+      TOKEN="$(m2m-token --server bidmanager)"
+      echo "::add-mask::$TOKEN"
+
+- **Never mint a token in a job that runs untrusted code** with these secrets available,
+  such as a `pull_request_target` job that checks out the PR's branch. Run `m2m-token`
+  only in jobs on trusted refs.
 
 ## Cowork
 
@@ -73,6 +95,9 @@ Bearer — never commit it:
 
     export BIDMANAGER_BEARER="$(m2m-token --server bidmanager)"
     export CONFORMED_BEARER="$(m2m-token --server conformed)"
+    echo "::add-mask::$BIDMANAGER_BEARER"; echo "::add-mask::$CONFORMED_BEARER"   # GitHub Actions
+
+The rules under *What a CI client can do* above apply here too.
 
 - **Codex** reads these via the snippet's `bearer_token_env_var` (already set).
 - **Cursor/Gemini:** replace the server's `oauth`/url-only auth with a header — Cursor resolves
