@@ -101,7 +101,10 @@ install omits. Install it into whichever interpreter runs `est-bim`:
    takeoff map (+ QTO workbook, + STEP with the `[solids]` extra), then
    post-verifies the written files (mesh-vs-analytic volumes, takeoff-map
    coverage) and DELETES them on failure.
-5. **Verify + hand off.** Derive the takeoff from the IFC with
+5. **Verify + hand off.** Validate the IFC first:
+   `~/.estimating/bin/est-bim validate <model.ifc>`. Each finding is work to do,
+   so fix the spec and rebuild (`references/ifc-data-placement.md`, "Checking it").
+   Then derive the takeoff from the IFC with
    `bim-to-takeoff` (uses the generated map); frame the DXF into a sheet
    with `draw-structure-sheet`; `show-structure-earth` for a KML check when
    georeferenced. Estimate-layer pushes stay in estimating-core
@@ -147,6 +150,11 @@ bare-earth). Judgment rules, hard-won on a live bridge bid:
   missing optional capability.
 
 ## Notes
+- **Where data goes in the IFC:** `references/ifc-data-placement.md`. A number
+  goes in a quantity set or the geometry, a pay code in the classification, and
+  a strength, status or standard-plan reference in the class's standard set.
+  A spec `ifc:` or family extra that writes a quantity, station or pay item as a
+  property, or in `Name` or `Description`, is wrong whatever the gate says.
 - The takeoff map is GENERATED from paycodes.yaml — never hand-edit it;
   change the paycodes table and rebuild.
 - Declared Qto comes from the faces of the emitted solid, not from a

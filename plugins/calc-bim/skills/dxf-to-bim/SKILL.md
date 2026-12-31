@@ -24,7 +24,9 @@ found, see the **Setup** block above.
 2. **Build/confirm the layer map.** Start from the shipped
    `layer_map.example.yaml` (written by `~/.estimating/bin/est-bim sample --with-configs`) and
    edit one entry per DXF layer the user wants modeled. Each entry sets:
-   - `ifc_class` (e.g. IfcSlab, IfcWall, IfcColumn, IfcBuildingElementProxy)
+   - `ifc_class` (e.g. IfcSlab, IfcWall, IfcColumn): the class that says what the
+     feature is. `IfcBuildingElementProxy` is the last resort, for a thing no class
+     fits; say so to the user.
    - `feature`: `area` (closed polylines / hatches → Area, Perimeter, Volume),
      `linear` (open polylines / lines → Length + ribbon of `width`), or
      `count` (block INSERTs → one element each, Count = 1)
@@ -32,7 +34,11 @@ found, see the **Setup** block above.
    - `classification` `{system, code, name}` — **this is the cost-code link**;
      make it match the estimate's coding (Caltrans item code, MasterFormat,
      Uniclass, or the org's own codes)
-   - optional `properties` (custom Psets)
+   - optional `properties` (`{set: {property: value}}`): only what has no other
+     slot, such as a standard set's `Status` or `Reference`. A quantity, pay code,
+     station or strength has its own slot; see
+     `../build-structure/references/ifc-data-placement.md`. Never name a custom
+     set `Pset_` or `Qto_`, and never put a unit in a property name.
    Set `units.dxf_length_unit` and, if the DXF has real survey coordinates,
    `georeference.crs_epsg` so the model round-trips to KML/GIS. Choosing that
    CRS + vertical datum is trap-prone (ftUS-vs-metre EPSG rescale, NGVD29 vs
@@ -67,7 +73,8 @@ found, see the **Setup** block above.
    `--json PATH` (or `--json -`) writes the `bimforge-validate/1` result for a
    script; `--ids extra.ids` also holds the file to another IDS document.
    Report the per-layer counts and any skipped entities (printed to stderr) to
-   the user; never silently drop geometry.
+   the user; never silently drop geometry. Treat each finding as work to do:
+   fix the layer map and rebuild.
 5. **Hand off.** The IFC is now input to the `bim-to-takeoff` skill (quantities →
    bid items) and/or a viewer (Bonsai, FreeCAD BIM).
 

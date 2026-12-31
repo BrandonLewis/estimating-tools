@@ -178,10 +178,44 @@ A package missing from BidSheet.ai is simply absent; the planner creates it.
 
 Quote lands (`intake-quotes` / `capture-quote`) → `build` the workbook → **push** (the
 comparison tab fills; BidSheet.ai carries its lowest quote automatically) → choose in Excel
-or in BidSheet.ai → **pull** with `--write` → `build` → `excel_recalc` → `pricing_plan.py`
-→ `bulk_update_estimate_items` → **push** again when the choice was made in Excel (the pin,
-and the plug removal offered item by item). After the plug removal, `push-assemblies`
-restores the plugs if a different vendor is chosen later.
+or in BidSheet.ai → **pull** with `--write` → `build` → `excel_recalc` → set the unit prices
+in BidSheet.ai (below) → **push** again when the choice was made in Excel (the pin, and the
+plug removal offered item by item). After the plug removal, `push-assemblies` restores the
+plugs if a different vendor is chosen later.
+
+**No tool yet turns a recalculated book into BidSheet.ai unit prices** (#590). Don't use
+`estimating_tools.importers.pricing.render_pricing_plan` for this: it plans
+`create_estimate_item` calls from an imported estimate, and a built book is not an import.
+Don't read prices off the book and type item ids by hand either. Until #590's
+`~/.estimating/bin/est-estimate prices` exists, the estimator sets bid-day unit prices in BidSheet.ai. Say so
+and stop the chain there.
+
+When a `bulk_update_estimate_items` payload does exist (from #590's tool, or a list the
+estimator hands you with ids taken from `get_estimate_workbook`), this is its contract:
+
+- **What it sends:** per entry, the estimate item's `id` and `estimated_unit_price`, a
+  number of 0 or more. Send nothing else in this chain, and never an `unbalance_amount`.
+  Leave `pricing_source` (at most 50 characters) unset unless the estimator asks for a
+  label: it replaces the item's current source, which BidSheet.ai reads. For example,
+  `public_reference` marks a public price stub.
+- **Show it first.** List the items and their old → new prices and get the estimator's yes
+  before the call.
+- **Read the answer.** A good call returns `updated` (how many were saved), `errors`,
+  `estimate_total` and `items_priced_count`. A bad entry refuses only itself; the others
+  are saved:
+  - `errors` holds `{id, error}`, and the message names the entry, 0-based, and its id:
+    `items[2] (id 812): estimated_unit_price must be >= 0.`
+  - an entry with no `id` comes back as `{error, entry}`: `items[3]: Missing 'id'`.
+  - Fix only those entries and resend only them. Never resend the whole list, and never
+    drop an entry silently. Report `updated` for each call, and list any entry the
+    estimator leaves unfixed.
+- **Then check for bids below zero.** A lower unit price can take an item that carries a
+  negative unbalance below zero. After the call, run `get_estimate_summary(estimate_id)` and
+  read `items_below_zero`. If it lists any item, stop: show the estimator each one, with its
+  new price and its unbalance, and leave the fix to them. Don't send another price for those
+  items yourself.
+- **An answer with `error` and no `updated`** means nothing was saved. Show the message
+  verbatim and stop.
 
 ## Notes
 - Packages match by name, case-insensitive; ids are learned into the sidecar from the

@@ -103,6 +103,14 @@ written files after.
    IFC. `emit_ifc` rewrites an unhosted `IfcEarthworksCut` to
    `IfcEarthworksElement` with a one-line note on stderr; `Fill` stays
    `IfcEarthworksFill`. Both take off by `GrossVolume` as before.
+   **Each kind of data has one slot.** A number goes in a quantity set (`quantities`,
+   `standard_qto`) or the geometry. A pay code goes in `classifications`, what the
+   thing is goes in `ifc_class`, `predefined_type` and `type_name`, and the material
+   goes in `material`. Use `psets` only for a standard set's own properties
+   (`Pset_ConcreteElementGeneral.StrengthClass`, `Pset_WallCommon.Status`) or a
+   typed project set. Never write a quantity, station or pay item as a property, in
+   `Name` or in `description`. The table is in
+   `../build-structure/references/ifc-data-placement.md`.
    `Element.from_geometry` delegates quantities to the geometry object; set them
    explicitly only when the geometry cannot. **Quantities are analytic** —
    never a section-area × length shortcut (wrong by a few percent on battered/
@@ -184,6 +192,9 @@ written files after.
   — no pay code, no Qto — so it can never reach a pay quantity.
 - **Determinism is not optional** — a `guid_ns` is required; the same model
   must rebuild identically.
+- **Validate what you emitted:** `~/.estimating/bin/est-bim validate <model.ifc>`
+  after every build. Each finding is work to do, not a note
+  (`../build-structure/references/ifc-data-placement.md`, "Checking it").
 
 ## Related skills
 - `build-structure` — the family route; use it whenever a registered family

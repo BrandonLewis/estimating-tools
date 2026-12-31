@@ -7,6 +7,38 @@ import base64
 import json
 from urllib.parse import quote_plus, urlencode, urlparse
 
+#: The only hosts the client secret is sent to unless the caller opts another in
+#: (#593). The token URL comes from a manifest in the working directory and an
+#: env override, so without this pin a branch or a job's environment could send
+#: the secret to any https host. The opt-in is a command-line flag only, never an
+#: env var: whoever can set the env override could set that too, so a CI job has
+#: to name the host in its committed workflow.
+PINNED_TOKEN_HOSTS = frozenset({"www.bidsheet.ai", "conformed.ai"})
+
+
+def check_token_host(token_url: str, allowed=()) -> str:
+    """The token URL's host, when the secret may go there: a pinned host, or one
+    named in `allowed`. Raises ValueError naming the host otherwise. Also
+    refuses userinfo and any port but 443, so the host is exactly what it
+    looks like."""
+    parts = urlparse(token_url)
+    if parts.scheme != "https":
+        raise ValueError("token_url must use https")
+    host = (parts.hostname or "").lower()
+    if not host:
+        raise ValueError("token_url has no host")
+    if parts.username is not None or parts.password is not None:
+        raise ValueError(f"token_url for {host} must not carry a user or password")
+    if parts.port not in (None, 443):
+        raise ValueError(f"token_url for {host} must use the default https port, not {parts.port}")
+    extra = {h.strip().lower() for h in allowed if h and h.strip()}
+    if host not in PINNED_TOKEN_HOSTS and host not in extra:
+        raise ValueError(
+            f"token host {host} is not one this tool sends credentials to "
+            f"({', '.join(sorted(PINNED_TOKEN_HOSTS))}); to use it on purpose, "
+            "pass --allow-token-host " + host)
+    return host
+
 
 def build_token_request(
     token_url: str, client_id: str, client_secret: str, scope: str = "mcp"
