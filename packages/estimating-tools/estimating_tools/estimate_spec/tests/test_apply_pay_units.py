@@ -239,3 +239,108 @@ def test_the_workbook_prices_a_lump_sum_line(fieldbook):
     formulas = [c.value for ws in wb.worksheets for row in ws.iter_rows()
                 for c in row if isinstance(c.value, str) and '="LS",MIN(' in c.value]
     assert formulas, "the measured Qty formula has no LS branch"
+
+
+# ------------------------------------- the model's own volume and names (#585)
+
+def test_a_stored_volume_is_the_cy_even_when_the_box_differs(fieldbook):
+    # a tapered footing: 10 x 3 x 2 ft as a box is 60 CF; the model stores 45
+    el = {"name": "FTG-T", "global_id": "g1", "section_type": "footing", "count": 1,
+          "length_ft": 10.0, "width_ft": 3.0, "height_ft": 2.0,
+          "measure": "NetVolume", "value_si": 45 * FT ** 3}
+    line, note = element_to_line(el, fieldbook, "CY")
+    assert note is None
+    assert line["footing_cy"] == pytest.approx(45 / 27, abs=1e-4)
+    assert line["footing_cf"] == pytest.approx(45.0, abs=0.01)
+    assert line["model_qty"] == pytest.approx(45 / 27, abs=1e-4)
+
+
+def test_packs_without_pay_units_take_the_stored_volume_too():
+    alt = load_pack(ALT_DIR)
+    el = {"name": "FTG", "global_id": "g1", "section_type": "footing", "count": 2,
+          "length_ft": 3.0, "width_ft": 3.0, "height_ft": 3.0,
+          "measure": "GrossVolume", "value_si": 40 * FT ** 3}
+    line, note = element_to_line(el, alt, "CY")
+    assert note is None
+    cy = next(v for k, v in line.items() if k.endswith("cy") and v)
+    assert cy == pytest.approx(40 / 27, abs=1e-4)
+
+
+def test_a_modelled_element_without_a_stored_volume_says_its_cy_is_a_box(fieldbook):
+    el = {"name": "Stem", "global_id": "g2", "section_type": "walls", "count": 1,
+          "length_ft": 90.0, "width_ft": 1.0, "height_ft": 12.0,
+          "measure": "GrossFootPrintArea", "value_si": 90 * FT ** 2}
+    line, note = element_to_line(el, fieldbook, "CY")
+    assert line["wall_cy"] == pytest.approx(1080 / 27, abs=1e-4)
+    assert note == ("Stem: CY from L x W x H (the model's takeoff measure "
+                    "GrossFootPrintArea is not a stored volume)")
+
+
+def test_a_hand_measured_element_needs_no_box_note(fieldbook):
+    el = {"name": "FTG-1", "section_type": "footing", "count": 1, "length_ft": 10.0,
+          "width_ft": 3.0, "height_ft": 2.0}
+    _line, note = element_to_line(el, fieldbook, "CY")
+    assert note is None
+
+
+@pytest.mark.parametrize("measure", ["UndisturbedVolume", "CompactedVolume", "LooseVolume"])
+def test_an_earthwork_volume_bimforge_reads_converts_to_cy(fieldbook, measure):
+    el = {"name": "Cut", "global_id": "g3", "section_type": "other", "count": 1,
+          "measure": measure, "value_si": 270 * FT ** 3}
+    line, _ = element_to_line(el, fieldbook, "CY")
+    assert line["model_qty"] == pytest.approx(10.0, abs=1e-4)
+
+
+def test_a_lump_sum_carries_no_model_quantity(fieldbook):
+    el = {"name": "Mob", "global_id": "g4", "section_type": "other", "count": 1,
+          "measure": "Count", "value_si": 1.0}
+    line, _ = element_to_line(el, fieldbook, "LS")
+    assert "model_qty" not in line
+
+
+# ------------------------------------------ box notes stay true on a re-apply
+
+_BOX = ("apply-takeoff: Stem: CY from L x W x H (the model's takeoff measure "
+        "GrossFootPrintArea is not a stored volume)")
+
+
+def _stem(**over):
+    el = {"name": "Stem", "global_id": "g2", "section_type": "walls", "count": 1,
+          "length_ft": 90.0, "width_ft": 1.0, "height_ft": 12.0,
+          "measure": "GrossFootPrintArea", "value_si": 90 * FT ** 2}
+    el.update(over)
+    return el
+
+
+def _cy_spec(fieldbook):
+    spec = sample_bridge_spec(fieldbook)
+    item = _item(spec, "2217-39")
+    item["uom"], item["qty"] = "CY", 40.0
+    item["scaffold_meta"]["official_qty"] = 40.0
+    return spec
+
+
+def test_a_stored_volume_on_re_apply_drops_the_old_box_note(fieldbook):
+    spec = _cy_spec(fieldbook)
+    first = _apply(spec, _takeoff("2217-39", "CY", [_stem()], 40.0), fieldbook, force=True)
+    assert _BOX in _item(first.spec, "2217-39")["notes"]
+    stored = _stem(measure="NetVolume", value_si=900 * FT ** 3)
+    second = _apply(first.spec, _takeoff("2217-39", "CY", [stored], 33.33), fieldbook,
+                    force=True)
+    notes = _item(second.spec, "2217-39")["notes"]
+    assert _BOX not in notes
+    assert any(n.startswith("qty 33.33 from takeoff") for n in notes)   # kept
+
+
+def test_an_unchanged_box_takeoff_applied_before_the_note_gains_it(fieldbook):
+    spec = _cy_spec(fieldbook)
+    first = _apply(spec, _takeoff("2217-39", "CY", [_stem()], 40.0), fieldbook, force=True)
+    item = _item(first.spec, "2217-39")
+    item["notes"] = [n for n in item["notes"] if n != _BOX]   # as an older version left it
+    item["notes"].append("a note of the estimator's")
+    again = _apply(first.spec, _takeoff("2217-39", "CY", [_stem()], 40.0), fieldbook)
+    assert [e["item_no"] for e in again.unchanged] == ["2217-39"]
+    notes = _item(again.spec, "2217-39")["notes"]
+    assert _BOX in notes and "a note of the estimator's" in notes
+    once_more = _apply(again.spec, _takeoff("2217-39", "CY", [_stem()], 40.0), fieldbook)
+    assert _item(once_more.spec, "2217-39")["notes"] == notes           # no-op now

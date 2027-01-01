@@ -3,7 +3,9 @@
 `apply_takeoff` matches measured takeoff rows onto spec items — (schedule,
 item_number) primary, cost_code secondary, the same precedence as the BM push
 path (takeoff/push.py) — then sets the item `qty` to the measured quantity and
-rebuilds the item's takeoff from `row.elements`: CY = L*W*H/27, routed onto
+rebuilds the item's takeoff from `row.elements`: CY is the element's stored
+volume (NetVolume, GrossVolume) when the model has one, else L*W*H/27 with a
+note saying so (#585), routed onto
 the pack's `seed.takeoff_mapping` — its `section_types` map a CanonicalTakeoff
 `section_type` to the {cy, cf} field pair it writes (an optional
 `label_prefix` decorates the line's label, e.g. reference's DECK-prefixed
@@ -174,8 +176,7 @@ def _match_item(row, items: list):
     return None
 
 
-#: Metres per foot, kilograms per pound (the IFC's SI -> the pay unit).
-_M_PER_FT = 0.3048
+#: Kilograms per pound (a model weight, shown in LB).
 _KG_PER_LB = 0.45359237
 #: The measured block's Unit dropdown (vocabulary.yaml, units.yaml).
 _DROPDOWN_UNITS = ("CY", "CUYD", "CF", "CUFT", "SF", "SQFT", "SY", "SQYD", "LF", "LNFT",
@@ -184,25 +185,80 @@ _DROPDOWN_UNITS = ("CY", "CUYD", "CF", "CUFT", "SF", "SQFT", "SY", "SQYD", "LF",
 #: ``Weight`` (Qto_ReinforcingElementBaseQuantities); 0.1.135 and older wrote
 #: ``GrossWeight`` (bimforge/bim/contract/qto_moves.json).
 _WEIGHT_MEASURES = ("GrossWeight", "NetWeight", "Weight")
-#: An element's area measure. bimforge 0.1.136 writes a wall's as
-#: ``GrossFootPrintArea`` (IFC4: ``GrossFootprintArea``) where 0.1.135 wrote
-#: ``GrossArea``. 0.1.144 adds ``OuterSurfaceArea``, a member's faces (a
-#: coating, a sealer).
-_AREA_MEASURES = ("GrossArea", "NetArea", "GrossFootPrintArea", "GrossFootprintArea",
-                  "OuterSurfaceArea")
-#: (element measure, canonical pay unit) -> SI value to the pay unit.
-_SI_TO_PAY = {
-    ("GrossVolume", "CY"): lambda v: v / _M_PER_FT ** 3 / 27,
-    ("NetVolume", "CY"): lambda v: v / _M_PER_FT ** 3 / 27,
-    ("GrossVolume", "CF"): lambda v: v / _M_PER_FT ** 3,
-    ("NetVolume", "CF"): lambda v: v / _M_PER_FT ** 3,
-    **{(m, "SF"): (lambda v: v / _M_PER_FT ** 2) for m in _AREA_MEASURES},
-    **{(m, "SY"): (lambda v: v / _M_PER_FT ** 2 / 9) for m in _AREA_MEASURES},
-    ("Length", "LF"): lambda v: v / _M_PER_FT,
-    **{(m, "LB"): (lambda v: v / _KG_PER_LB) for m in _WEIGHT_MEASURES},
-    **{(m, "TON"): (lambda v: v / _KG_PER_LB / 2000) for m in _WEIGHT_MEASURES},
-    ("Count", "EA"): lambda v: v,
-}
+#: Pay units an element's IFC quantity converts to. LS is a lump sum, one
+#: line, never a model quantity.
+_MODEL_PAY_UNITS = ("CY", "CF", "SF", "SY", "LF", "LB", "TON", "EA")
+
+
+def _si_to_pay(measure, pay):
+    """The factor taking an element's SI ``measure`` to ``pay``, or None.
+
+    bimforge's takeoff reader owns the table (#585): which Qto names it reads
+    and the dimension of each (``MEASURE_DIM``: every standard area, volume,
+    length, weight and count name it knows, IFC4 and IFC4X3 spellings both),
+    and the SI-to-pay-unit factors (``CONVERT``). A name bimforge adds reaches
+    apply-takeoff with the bimforge floor, not with a second table here."""
+    from bimforge.bim.ifc_takeoff import CONVERT, MEASURE_DIM
+    if pay not in _MODEL_PAY_UNITS:
+        return None
+    dim = MEASURE_DIM.get(measure or "")
+    return CONVERT.get(dim, {}).get(pay) if dim else None
+
+
+def _stored_volume_cf(el: dict):
+    """The element's own volume in CF, when the model stored one: its
+    measure is a volume (NetVolume, GrossVolume, an earthwork's in-place,
+    compacted or loose volume) with an SI value, summed over its count as
+    every takeoff element is. None sends the caller to L x W x H."""
+    value_si = el.get("value_si")
+    if value_si is None:
+        return None
+    from bimforge.bim.ifc_takeoff import CONVERT, MEASURE_DIM
+    if MEASURE_DIM.get(el.get("measure") or "") != "volume":
+        return None
+    return float(value_si) * CONVERT["volume"]["CF"]
+
+
+def _volume_cf(el: dict, length, width, height, count):
+    """(CF, how) for an element's volume line: the model's stored volume
+    first, then L x W x H x count; (None, None) when neither is known."""
+    stored = _stored_volume_cf(el)
+    if stored is not None:
+        return stored, "stored"
+    if None not in (length, width, height):
+        return length * width * height * count, "box"
+    return None, None
+
+
+#: How a box-volume note begins after its element's name (see _box_note).
+_BOX_NOTE_MARK = ": CY from L x W x H (the model's takeoff measure "
+
+
+def _reconcile_box_notes(notes: list, geo_notes: list, names: list) -> list:
+    """``notes`` with this takeoff's box-volume notes brought up to date.
+
+    The box note is a fact about the element as it is now (#585): drop the
+    one an earlier run left for any element this takeoff measures, then add
+    the ones this run found. A box that became a stored volume loses its
+    note, and a box applied before the note existed gains it. Every other
+    note, and the box notes of elements other takeoffs measure, is kept."""
+    stale = {f"apply-takeoff: {n}{_BOX_NOTE_MARK}" for n in names}
+    kept = [n for n in notes
+            if not (isinstance(n, str) and any(n.startswith(p) for p in stale))
+            or n in geo_notes]
+    return kept + [n for n in geo_notes if _BOX_NOTE_MARK in n and n not in kept]
+
+
+def _box_note(el: dict, name: str):
+    """Say so when a modelled element's volume was computed as a box: an
+    element from an IFC (it carries a GlobalId) whose takeoff measure is not
+    a volume. A hand takeoff has no stored volume to prefer, so no note."""
+    if not el.get("global_id"):
+        return None
+    return (f"{name}{_BOX_NOTE_MARK}"
+            f"{el.get('measure') or 'none'} is not a stored volume)")
+
+
 #: What the measured block's Qty formula reads for a non-volume pay unit.
 _UNIT_NEEDS = {"SF": ("length", "width"), "SY": ("length", "width"), "LF": ("length",),
                "LB": ("weight",), "TON": ("weight",), "EA": (), "LS": ()}
@@ -218,7 +274,8 @@ def _pay_units(pack) -> bool:
 
 def element_to_line(el: dict, pack=None, uom=None) -> tuple[dict, str | None]:
     """One takeoff element -> one geometry line (+ a note when the element
-    cannot carry CY). Dimensions are FEET; CY = L*W*H/27 (x count).
+    cannot carry CY). Dimensions are FEET. CY is the model's stored volume
+    when the element's measure is one, else L*W*H/27 (x count).
 
     A pack whose ``takeoff_mapping.pay_units`` is set (fieldbook, #375) also
     writes the line's pay unit (`uom`, the item's), count, width, the model
@@ -260,26 +317,27 @@ def element_to_line(el: dict, pack=None, uom=None) -> tuple[dict, str | None]:
         measure, value_si = el.get("measure"), el.get("value_si")
         if measure in _WEIGHT_MEASURES and value_si is not None:
             line["weight_lb"] = round(float(value_si) / _KG_PER_LB, 1)
-        convert = _SI_TO_PAY.get((measure, pay))
-        if convert and value_si is not None:
-            line["model_qty"] = round(convert(float(value_si)), 4)
+        factor = _si_to_pay(measure, pay)
+        if factor is not None and value_si is not None:
+            line["model_qty"] = round(float(value_si) * factor, 4)
 
     if pay in _UNIT_NEEDS:
         have = {"length": length is not None, "width": width is not None,
                 "weight": "weight_lb" in line}
         missing = [d for d in _UNIT_NEEDS[pay] if not have[d]]
-        complete = None not in (length, width, height)
-        if complete and entry is not None:
-            cf = length * width * height * count
+        cf, how = _volume_cf(el, length, width, height, count)
+        if cf is not None and entry is not None:
             line[entry["cy"]] = round(cf / 27.0, 4)
             line[entry["cf"]] = round(cf, 2)
         if missing:
             return line, (f"{name}: missing {'/'.join(missing)} — zero {pay} line "
                           "(measure by hand)")
+        if pay in ("CY", "CF") and how == "box":
+            return line, _box_note(el, name)
         return line, None
 
-    complete = None not in (length, width, height)
-    if not complete:
+    cf, how = _volume_cf(el, length, width, height, count)
+    if cf is None:
         missing = [d for d, v in (("length", length), ("width", width),
                                   ("height", height)) if v is None]
         return line, (f"{name}: missing {'/'.join(missing)} — zero CY line "
@@ -288,11 +346,9 @@ def element_to_line(el: dict, pack=None, uom=None) -> tuple[dict, str | None]:
         return line, (f"{name}: section_type {stype!r} has no CY column — "
                       "zero CY line (measure by hand)")
 
-    cf = length * width * height * count
-    cy = cf / 27.0
-    line[entry["cy"]] = round(cy, 4)
+    line[entry["cy"]] = round(cf / 27.0, 4)
     line[entry["cf"]] = round(cf, 2)
-    return line, None
+    return line, (_box_note(el, name) if how == "box" else None)
 
 
 def build_geometry(elements: list, pack=None, uom=None) -> tuple[dict, list]:
@@ -641,6 +697,13 @@ def apply_takeoff(spec: dict, takeoff, *, pack=None, force: bool = False,
 
         if (item.get("qty") == new_qty and item.get("takeoff") == item_takeoff
                 and record_now == record):
+            # the lines are the same, but a box note may be missing (the
+            # takeoff was applied before #585) or stale; notes are outside
+            # the content hashes, so bringing them up to date is not an edit
+            current = list(item.get("notes") or [])
+            reconciled = _reconcile_box_notes(current, geo_notes, names)
+            if reconciled != current:
+                item["notes"] = reconciled
             result.unchanged.append(entry)
             if merged:
                 result.merged.append(merged)
@@ -662,6 +725,7 @@ def apply_takeoff(spec: dict, takeoff, *, pack=None, force: bool = False,
             note += (f" (sum of {len(record)} takeoffs: "
                      f"{', '.join(merged['takeoffs'])})")
         notes.append(note)
+        notes = _reconcile_box_notes(notes, geo_notes, names)
         notes.extend(n for n in geo_notes if n not in notes)
         item["notes"] = notes
 
