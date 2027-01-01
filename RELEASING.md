@@ -31,6 +31,16 @@ To cut `vX.Y.Z`:
    is already tagged. `release.yml` tests, builds the sdist and wheel,
    publishes to PyPI (trusted publishing, environment `pypi`) and creates the
    GitHub release with the wheels attached.
+5. **Refresh the wiki** once PyPI carries the release. The repository's wiki
+   is the project's public-facing site, and nothing generates it: clone
+   `https://github.com/BrandonLewis/estimating-tools.wiki.git`, edit, commit
+   and push.
+   - **Every release:** the version on `Home.md`, and `_Footer.md`'s commit,
+     version and date.
+   - **Only when the subject changed:** `Roadmap.md` (from `docs/ROADMAP.md`),
+     the skills table in `Workflows-and-Skills.md` (every skill under
+     `plugins/*/skills/`), `Command-Line-Tools.md` (`[project.scripts]`), and
+     the two contract pages.
 
 Already-provisioned sessions pick up a new version only when the version
 changes: the SessionStart hook installs the bundled wheel by version, so a
